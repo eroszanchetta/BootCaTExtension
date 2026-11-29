@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "noImplicitAny": false,
+    "useUnknownInCatchVariables": false,
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "files": [
+    "src/contracts.js",
+    "src/download-controller.js",
+    "src/corpus-selection.js",
+    "src/operation-feedback.js",
+    "src/search-engines/google.js",
+    "src/search-engines/duckduckgo.js",
+    "src/search-engines/ecosia.js",
+    "src/document-formats/registry.js",
+    "src/corpus-export/view.js",
+    "scripts/type-contract-fixtures.ts"
+  ]
+}

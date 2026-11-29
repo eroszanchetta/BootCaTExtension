@@ -21,14 +21,22 @@
     "package:source": "node scripts/package-source.mjs",
     "export:privacy": "node scripts/export-privacy.mjs",
     "test:portable": "node scripts/smoke-portable.cjs",
-    "test:interactions": "node scripts/smoke-interactions.cjs"
+    "test:interactions": "node scripts/smoke-interactions.cjs",
+    "lint": "eslint .",
+    "format:check": "node scripts/check-format.mjs",
+    "format": "node scripts/check-format.mjs --write",
+    "check:types": "tsc -p tsconfig.contracts.json",
+    "verify:source": "node scripts/verify-source-build.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
+    "eslint": "9.39.1",
     "fake-indexeddb": "6.2.7",
-    "playwright": "1.62.1"
+    "playwright": "1.62.1",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
   },
   "license": "GPL-3.0-or-later"
 }
