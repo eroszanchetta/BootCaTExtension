@@ -1,3 +1,4 @@
+import { enginePaletteCSS } from '../src/search-engines/registry.js';
 import { ENGINES, extractResults, adapterForURL } from '../src/engines.js';
 import { preparePDFJS } from './pdfjs-store-build.mjs';
 import { collectionSummary } from '../src/search-feedback.js';
@@ -31,6 +32,10 @@ export async function build(target, { outputRoot = join(ROOT, 'dist'), includeTe
   // Only replace this known browser's generated folder, never the source tree.
   await rm(destination, { recursive: true, force: true });
   await cp(join(ROOT, 'src'), destination, { recursive: true });
+  const stylesPath = join(destination, 'styles.css'), styles = await readFile(stylesPath, 'utf8');
+  const paletteSlot = '/* Search-engine palette generated from packaged adapter definitions. */';
+  if (styles.split(paletteSlot).length !== 2) throw new Error('Expected one search-engine palette slot.');
+  await writeFile(stylesPath, styles.replace(paletteSlot, enginePaletteCSS()));
   // Embed the same local mascot in the isolated control: no page CSP exception,
   // external resource, or web-accessible extension asset is required.
   const mascotSVG = await readFile(join(ROOT, 'src/icons/BootCaT.svg'), 'utf8');

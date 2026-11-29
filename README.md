@@ -133,7 +133,7 @@ The ZIP retains originals in `pages/`, selected UTF-8 texts in `corpus/`, raw PD
 | `tests/` | Shared unit/build tests and optional real-DOM fixtures |
 | `dist/` | Generated output, excluded from Git |
 
-No frontend framework, transpiler or bundler is required. The build merges the common manifest with its browser override and copies `src/` unchanged. The libraries in `src/vendor/` run locally with their upstream licences retained. No executable code is downloaded at runtime.
+No frontend framework, transpiler or bundler is required. The build merges the common manifest with its browser override, copies shared source files, embeds the floating-control assets/functions and generates the external search-engine palette from packaged adapter definitions. The libraries in `src/vendor/` run locally with their upstream licences retained. No executable code is downloaded at runtime.
 
 ## Compatibility decisions
 

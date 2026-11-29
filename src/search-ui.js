@@ -1,3 +1,4 @@
+import { unreadableLinkFeedback } from './search-engines/registry.js';
 import { openWorkspaceSection } from './workspace-sections.js';
 import { collectionLinkWarning, collectionSummary } from './search-feedback.js';
 import { getExtensionAPI } from './extension-api.js';
@@ -24,7 +25,7 @@ export function initSearchUI({ isRunning, seenCollectionIds = [], onChange = () 
     const partial = collections.filter(item => item.unresolved && !item.acceptedPartial);
     const unresolved = partial.reduce((sum, item) => sum + item.unresolved, 0);
     el('collection-choices').hidden = !partial.length;
-    status.textContent = [collections.length ? collectionSummary(collections.at(-1)) : '', unresolved ? collectionLinkWarning(partial.find(item => item.unreadableGoogle) || partial[0]) : '', isRunning() && (pending.size || pendingCollections.size) ? 'New URLs will be added after the current batch finishes.' : ''].filter(Boolean).join(' ');
+    status.textContent = [collections.length ? collectionSummary(collections.at(-1)) : '', unresolved ? collectionLinkWarning(partial.find(item => unreadableLinkFeedback(item)) || partial[0]) : '', isRunning() && (pending.size || pendingCollections.size) ? 'New URLs will be added after the current batch finishes.' : ''].filter(Boolean).join(' ');
   }
   function flush() {
     if (destroyed || (!pending.size && !pendingCollections.size)) return;

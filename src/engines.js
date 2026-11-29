@@ -1,36 +1,34 @@
-import { SEARCH_ENGINE_NAMES } from './search-engine-options.js';
+import { ENGINES, engineById } from './search-engines/registry.js';
 import { compileSearchQuery } from './search-filters.js';
-// Provider-specific DOM knowledge lives here, not in the downloader.
-// Selectors are heuristics, not a guaranteed search-engine interface.
-export const ENGINES = [
-  { id: "google", name: SEARCH_ENGINE_NAMES.google, searchURL: "https://www.google.com/search", queryParam: "q", querySyntax: { fileType: "filetype:", includeSite: "site:", excludeSite: "-site:" }, selectors: ["#search a:has(h3)", "#rso a:has(h3)", "#search h3 a"], titleSelector: "h3", experimental: false },
-  { id: "duckduckgo", name: SEARCH_ENGINE_NAMES.duckduckgo, searchURL: "https://duckduckgo.com/", queryParam: "q", querySyntax: { fileType: "filetype:", includeSite: "site:", excludeSite: "-site:" }, selectors: ['a[data-testid="result-title-a"]', "a.result__a"], titleSelector: null, experimental: false },
-  { id: "ecosia", name: SEARCH_ENGINE_NAMES.ecosia, searchURL: "https://www.ecosia.org/search", queryParam: "q", querySyntax: { fileType: "filetype:", includeSite: "site:", excludeSite: "-site:" }, selectors: ['a[data-test-id="result-link"]', "a.result-title", "a.result__link"], titleSelector: null, experimental: false }
-];
+export { ENGINES, engineById, usesResultSetIdentity, isProviderGate } from './search-engines/registry.js';
+
+// Self-contained except for the explicitly embedded ENGINES data in the floating
+// build. No provider helper function/closure must be copied into a search page.
 export function adapterForURL(value) {
   try {
     const url = new URL(value);
     if (!["https:", "http:"].includes(url.protocol)) return null;
-    const host = url.hostname.replace(/^www\./, "");
-    let id;
-    if (/^google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host) && url.pathname === "/search" && !url.searchParams.has("tbm") && (!url.searchParams.has("udm") || url.searchParams.get("udm") === "14")) id = "google";
-    if ((host === "duckduckgo.com" || host === "html.duckduckgo.com") && ["/", "/html/", "/html"].includes(url.pathname) && (!url.searchParams.has("ia") || url.searchParams.get("ia") === "web") && !url.searchParams.has("iax")) id = "duckduckgo";
-    if (host === "ecosia.org" && url.pathname === "/search") id = "ecosia";
-    if (!id || !url.searchParams.get("q")) return null;
-    return ENGINES.find(engine => engine.id === id);
+    const host = url.hostname.replace(/^www\./, '');
+    return ENGINES.find(engine => {
+      const rule = engine.page;
+      return new RegExp(rule.host).test(host) && rule.paths.includes(url.pathname)
+        && !rule.excludedParams.some(param => url.searchParams.has(param))
+        && Object.entries(rule.allowedParams).every(([param, values]) => !url.searchParams.has(param) || values.includes(url.searchParams.get(param)))
+        && !!url.searchParams.get(engine.queryParam);
+    }) || null;
   } catch { return null; }
 }
 export function searchURL(engineID, query, languageFilter = '') {
-  const engine = ENGINES.find(item => item.id === engineID);
+  const engine = engineById(engineID);
   if (!engine) throw new Error("Unknown search engine");
   const url = new URL(engine.searchURL);
   url.searchParams.set(engine.queryParam, query);
-  if (engineID === 'google' && languageFilter) url.searchParams.set('lr', languageFilter);
+  if (engine.languageFilter && languageFilter) url.searchParams.set(engine.languageFilter.param, languageFilter);
   return url.href;
 }
 // All query modifiers are provider concerns; collected URLs are never filtered.
 export function buildSearchQuery(engineID, query, filters) {
-  const engine = ENGINES.find(item => item.id === engineID);
+  const engine = engineById(engineID);
   if (!engine) throw new Error('Unknown search engine');
   return compileSearchQuery(query, filters, engine.querySyntax);
 }
@@ -39,22 +37,22 @@ export function buildSearchQuery(engineID, query, filters) {
 export function extractResults(adapter) {
   const page = new URL(location.href);
   const host = page.hostname.replace(/^www\./, "");
-  const expectedHost = adapter.id === "google" ? /^google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host)
-    : adapter.id === "duckduckgo" ? /^(html\.)?duckduckgo\.com$/.test(host) : host === "ecosia.org";
+  const expectedHost = new RegExp(adapter.resultHost).test(host);
   if (!expectedHost) return { error: "The tab changed. Open web search results and try again." };
   const visibleResults = [...document.querySelectorAll(adapter.selectors.join(','))].filter(anchor => anchor.getClientRects().length && !anchor.closest('[hidden], [aria-hidden="true"], [data-text-ad], [data-ad], [data-testid*="ad-result"], [data-testid="ad"], [data-test-id="mainline-result-ad"], .result--ad, .result--advertisement, #tads, #bottomads'));
   const challengeForm = document.querySelector?.('#challenge-form, #challenge-running, #cf-challenge-running, form[action*="/sorry/"]');
   const challengeResource = document.querySelector?.('script[src*="/cdn-cgi/challenge-platform/"], iframe[src*="challenges.cloudflare.com"]');
   const challengeTitle = /just a moment|attention required|verify.*human|checking.*browser|security verification/i.test(document.title || '');
-  let unreadableGoogle = 0;
-  function owned(url) {
-    const h = url.hostname;
-    if (adapter.id === "google") return /(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(h) || /(^|\.)(googleadservices\.com|googlesyndication\.com)$/.test(h);
-    const domain = adapter.id === "duckduckgo" ? "duckduckgo.com" : "ecosia.org";
-    return h === domain || h.endsWith(`.${domain}`);
-  }
+  let unreadable = 0;
+  const ownedHost = new RegExp(adapter.ownedHost);
+  const contentExceptions = (adapter.contentExceptions || []).map(rule => ({ ...rule, host: new RegExp(rule.host) }));
+  function owned(url) { return ownedHost.test(url.hostname); }
   function contentURL(url) {
-    return adapter.id === 'google' && /^books\.google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(url.hostname) && url.pathname === '/books' && !!url.searchParams.get('id');
+    return contentExceptions.some(rule => rule.host.test(url.hostname)
+      && url.pathname === rule.path && !!url.searchParams.get(rule.requiredParam));
+  }
+  function redirectFor(url) {
+    return adapter.redirects.find(rule => rule.paths?.includes(url.pathname) || (rule.pathPrefix && url.pathname.startsWith(rule.pathPrefix)));
   }
   function destination(raw) {
     let url;
@@ -62,13 +60,11 @@ export function extractResults(adapter) {
     // Decode explicit destination parameters on known provider redirects only.
     // Opaque tokens are reported, never guessed or followed in background.
     if (owned(url) && !contentURL(url)) {
-      let target;
-      if (adapter.id === "google" && ["/url", "/goto"].includes(url.pathname)) target = url.searchParams.get("q") || url.searchParams.get("url");
-      if (adapter.id === "duckduckgo" && url.pathname.startsWith("/l/")) target = url.searchParams.get("uddg");
-      if (adapter.id === "ecosia" && ["/redirect", "/url"].includes(url.pathname)) target = url.searchParams.get("url");
-      if (!target) { if (adapter.id === 'google' && ['/url', '/goto'].includes(url.pathname)) unreadableGoogle++; return null; }
-      try { url = new URL(target); } catch { if (adapter.id === 'google') unreadableGoogle++; return null; }
-      if (adapter.id === 'google' && ((owned(url) && !contentURL(url)) || !['http:', 'https:'].includes(url.protocol))) { unreadableGoogle++; return null; }
+      const redirect = redirectFor(url);
+      const target = redirect?.params.map(param => url.searchParams.get(param)).find(Boolean);
+      if (!target) { if (adapter.unreadableField && redirect) unreadable++; return null; }
+      try { url = new URL(target); } catch { if (adapter.unreadableField) unreadable++; return null; }
+      if (adapter.strictRedirectTargets && ((owned(url) && !contentURL(url)) || !['http:', 'https:'].includes(url.protocol))) { if (adapter.unreadableField) unreadable++; return null; }
     }
     if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || (owned(url) && !contentURL(url))) return null;
     url.hash = "";
@@ -89,13 +85,13 @@ export function extractResults(adapter) {
     if (!anchor.getClientRects().length || anchor.closest('[hidden], [aria-hidden="true"], [data-text-ad], [data-ad], [data-testid*="ad-result"], [data-testid="ad"], [data-test-id="mainline-result-ad"], .result--ad, .result--advertisement, #tads, #bottomads')) continue;
     // Live DDG Related Searches reuse the legacy result__a class. Exclude
     // only the observed widget, not every provider-owned/unreadable candidate.
-    if (adapter.id === 'duckduckgo' && anchor.closest('.related-searches, .related-searches__item')) {
-      diagnose(anchor, 'ignored', 'related-search'); continue;
+    if (adapter.ignoredResults && anchor.closest(adapter.ignoredResults.selector)) {
+      diagnose(anchor, 'ignored', adapter.ignoredResults.reason); continue;
     }
     candidates++;
     const url = destination(anchor.getAttribute("href"));
     if (!url) {
-      let internal = false; try { const candidate = new URL(anchor.getAttribute('href'), page); internal = adapter.id === 'google' && owned(candidate) && !['/url', '/goto'].includes(candidate.pathname) && !contentURL(candidate); } catch {}
+      let internal = false; try { const candidate = new URL(anchor.getAttribute('href'), page); internal = adapter.ignoreProviderNavigation && owned(candidate) && !redirectFor(candidate) && !contentURL(candidate); } catch {}
       if (!internal) unresolved++;
       diagnose(anchor, internal ? 'ignored' : 'unresolved', internal ? 'provider-navigation' : 'unreadable-destination'); continue;
     }
@@ -109,5 +105,5 @@ export function extractResults(adapter) {
   const resultSetKey = JSON.stringify([results.map(item => item.url), unresolved,
     candidateDiagnostics.filter(item => item.outcome === 'unresolved').map(item => item.href)]);
   if (!results.length && (challengeForm || (challengeTitle && challengeResource))) return { engine: adapter.id, pageURL: page.href, results: [], unresolved: 0, challenge: true };
-  return { engine: adapter.id, adapterVersion: 2, resultSetKey, candidateDiagnostics: diagnostics, query: page.searchParams.get(adapter.queryParam) || "", pageURL: page.href, results, unresolved, ...(unreadableGoogle ? { unreadableGoogle } : {}) };
+  return { engine: adapter.id, adapterVersion: 2, resultSetKey, candidateDiagnostics: diagnostics, query: page.searchParams.get(adapter.queryParam) || "", pageURL: page.href, results, unresolved, ...(unreadable ? { [adapter.unreadableField]: unreadable } : {}) };
 }

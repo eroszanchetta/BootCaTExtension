@@ -194,9 +194,7 @@ section { scroll-margin-top: 0; }
 
 /* A visible name accompanies each engine accent; no engine artwork is used. */
 .engine-selection { max-width: none; }
-#engine[data-engine="google"], #query-summary[data-engine="google"] { --engine-color: #245bb2; --engine-tint: #eef4ff; }
-#engine[data-engine="duckduckgo"], #query-summary[data-engine="duckduckgo"] { --engine-color: #a63f20; --engine-tint: #fff2e9; }
-#engine[data-engine="ecosia"], #query-summary[data-engine="ecosia"] { --engine-color: #237447; --engine-tint: #edf8ef; }
+/* Search-engine palette generated from packaged adapter definitions. */
 #engine[data-engine] { border-inline-start: 6px solid var(--engine-color); background-color: var(--engine-tint); color: var(--engine-color); font-weight: 650; }
 #engine option { color: #24323b; background: white; }
 #query-summary[data-engine] { border-inline-start: 4px solid var(--engine-color); padding: 8px 12px; background: var(--engine-tint); border-radius: 4px; }

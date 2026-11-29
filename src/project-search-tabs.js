@@ -1,7 +1,7 @@
 import { challengeMessage } from './search-feedback.js';
 import { searchLanguageFilter, languageFilterFromURL } from './search-language.js';
 import { normalizeQuery, queryKey, queryPlan } from './query-lifecycle.js';
-import { adapterForURL, searchURL, extractResults } from './engines.js';
+import { adapterForURL, searchURL, extractResults, isProviderGate } from './engines.js';
 export const SEARCH_TABS_KEY = 'projectSearchTabs';
 export const SLOW_TAB_MS = 30_000;
 const empty = () => ({ tabs: [], history: [], batch: null });
@@ -34,15 +34,6 @@ export function matchesProjectSearch(record, value) {
   try {
     const adapter = adapterForURL(value), url = new URL(value);
     return !url.username && !url.password && adapter?.id === record.engine && queryText(url.searchParams.get(adapter.queryParam) || '') === queryText(record.query) && languageFilterFromURL(record.engine, value) === (record.languageFilter || '');
-  } catch { return false; }
-}
-function isProviderGate(record, value) {
-  try {
-    const url = new URL(value), host = url.hostname.replace(/^www\./, '');
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false;
-    const google = /^(?:(?:consent|accounts)\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host);
-    const provider = record.engine === 'google' ? google : record.engine === 'duckduckgo' ? /^(html\.)?duckduckgo\.com$/.test(host) : record.engine === 'ecosia' && host === 'ecosia.org';
-    return !!provider && (/^\/cdn-cgi\/challenge-platform(\/|$)/i.test(url.pathname) || /^\/(sorry|captcha|challenge|consent|anomaly)(\/|\.|$)/i.test(url.pathname) || (record.engine === 'google' && /^(consent|accounts)\./.test(host)));
   } catch { return false; }
 }
 export function createProjectSearchTabs({ ext, serialize, assertProject, collectPage }) {
@@ -130,7 +121,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
   }
   async function inspectRecord(record, tab, force = false) {
     const url = tab.pendingUrl || tab.url;
-    if (isProviderGate(record, url)) {
+    if (isProviderGate(record.engine, url)) {
       record.challenge = 'redirect'; record.status = 'attention';
       record.reason = 'Open this tab to complete the challenge, consent or sign-in, then retry collection.';
       return false;
@@ -170,7 +161,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
       try { tab = await ext.tabs.get(record.tabId); }
       catch { rememberClosed(data, record); data.tabs = data.tabs.filter(item => item !== record); continue; }
       const url = tab.pendingUrl || tab.url;
-      if (url && !matchesProjectSearch(record, url) && !isProviderGate(record, url)) {
+      if (url && !matchesProjectSearch(record, url) && !isProviderGate(record.engine, url)) {
         remember(data, record, 'closed', 'Tab moved to another page or query; no longer tracked.');
         data.tabs = data.tabs.filter(item => item !== record); continue;
       }
@@ -215,7 +206,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
       const data = await read(), record = data.tabs.find(item => item.tabId === tabId);
       if (!record) return;
       const url = change.url || tab?.pendingUrl || tab?.url;
-      if (url && !matchesProjectSearch(record, url) && !isProviderGate(record, url)) {
+      if (url && !matchesProjectSearch(record, url) && !isProviderGate(record.engine, url)) {
         remember(data, record, 'closed', 'Tab moved to another page or query; no longer tracked.');
         data.tabs = data.tabs.filter(item => item !== record);
       } else {
@@ -241,7 +232,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
       catch { data.tabs = data.tabs.filter(item => item !== record); await write(data); return { outcome: 'skipped', reason: 'Tab has been closed.' }; }
       if (!tab.url && !tab.pendingUrl) return { outcome: 'skipped', reason: 'Cannot read this tab. Check website access permissions, then retry; tab left open.' };
       if (!matchesProjectSearch(record, tab.pendingUrl || tab.url)) {
-        if (isProviderGate(record, tab.pendingUrl || tab.url)) return { outcome: 'skipped', reason: 'Search-provider challenge, consent or sign-in page. Complete it in the tab, then retry collection.' };
+        if (isProviderGate(record.engine, tab.pendingUrl || tab.url)) return { outcome: 'skipped', reason: 'Search-provider challenge, consent or sign-in page. Complete it in the tab, then retry collection.' };
         data.tabs = data.tabs.filter(item => item !== record); await write(data);
         return { outcome: 'skipped', reason: 'Tab moved to another page or query; left open.' };
       }

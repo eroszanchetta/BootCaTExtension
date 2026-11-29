@@ -1,3 +1,4 @@
+import { enginePaletteCSS } from '../src/search-engines/registry.js';
 import { assertPDFJSStoreBuild, PDFJS_STORE_SHA256, sha256 } from '../scripts/pdfjs-store-build.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,7 +53,9 @@ test('both builds contain identical shared files and separate valid manifests', 
       for (const file of ['pdf.mjs', 'pdf.worker.mjs', 'LICENSE', 'cmaps/Adobe-Japan1-UCS2.bcmap', 'standard_fonts/LICENSE_FOXIT', 'standard_fonts/LICENSE_LIBERATION']) await readFile(join(dir, 'vendor/pdfjs', file));
       assert.match(manifests[0].content_security_policy.extension_pages, /worker-src 'self'/);
       for (const name of ['LICENSE', 'NOTICE']) assert.deepEqual(await readFile(join(dir, name + '.txt')), await readFile(join(ROOT, name)));
-      for (const path of source.filter(path => path !== 'floating-control.js')) assert.deepEqual(await readFile(join(dir, path)), await readFile(join(ROOT, 'src', path)), path);
+      for (const path of source.filter(path => !['floating-control.js', 'styles.css'].includes(path))) assert.deepEqual(await readFile(join(dir, path)), await readFile(join(ROOT, 'src', path)), path);
+      const sourceStyles = await readFile(join(ROOT, 'src/styles.css'), 'utf8');
+      assert.equal(await readFile(join(dir, 'styles.css'), 'utf8'), sourceStyles.replace('/* Search-engine palette generated from packaged adapter definitions. */', enginePaletteCSS()));
       for (const file of [c.action.default_popup, ...Object.values(c.icons), 'extension-api.js', 'vendor/Readability.js', 'vendor/Defuddle.js']) await readFile(join(dir, file));
     }
     const floating = await readFile(join(chromium, 'floating-control.js'), 'utf8');
