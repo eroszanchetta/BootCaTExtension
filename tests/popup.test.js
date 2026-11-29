@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
-import { adapterForURL } from '../src/engines.js';
+import { adapterForURL, usesResultSetIdentity } from '../src/engines.js';
 
 const source = (await readFile(new URL('../src/popup.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
 async function popup(state, url, fail = false) {
@@ -24,7 +24,7 @@ async function popup(state, url, fail = false) {
   let requests = 0, reloads = 0; const actions = [];
   const notify = changes => listeners.forEach(fn => fn(changes, 'local'));
   const context = vm.createContext({
-    matchingCollection, collectionLinkWarning, collectionSummary, COLLECTION_CONTROLS_KEY, DEFAULT_COLLECTION_CONTROLS, collectionControlsFromRecord,
+    usesResultSetIdentity, matchingCollection, collectionLinkWarning, collectionSummary, COLLECTION_CONTROLS_KEY, DEFAULT_COLLECTION_CONTROLS, collectionControlsFromRecord,
     initVersionBadge: () => '2.0.0',
     document: { getElementById: get }, adapterForURL,
     window: { close() {}, location: { reload() { reloads++; } } },

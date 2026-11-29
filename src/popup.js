@@ -3,7 +3,7 @@ import { COLLECTION_CONTROLS_KEY, DEFAULT_COLLECTION_CONTROLS, collectionControl
 import { getExtensionAPI } from './extension-api.js';
 import { initVersionBadge } from './version.js';
 import { matchingCollection } from './collection.js';
-import { adapterForURL } from './engines.js';
+import { adapterForURL, usesResultSetIdentity } from './engines.js';
 const ext = getExtensionAPI();
 initVersionBadge();
 const el = id => document.getElementById(id);
@@ -116,7 +116,7 @@ async function refreshPageState() {
 function updateCollectionState(collections) {
   const saved = engine && matchingCollection(collections, engine.id, activeTab?.url);
   applyCollectionState(saved);
-  if (engine?.id === 'duckduckgo' || collections.some(item => item.status === 'no-results' && item.engine === engine?.id)) refreshSearchCollection();
+  if (usesResultSetIdentity(engine?.id) || collections.some(item => item.status === 'no-results' && item.engine === engine?.id)) refreshSearchCollection();
 }
 function applyCollectionState(saved) {
   canMarkNoResults = false;

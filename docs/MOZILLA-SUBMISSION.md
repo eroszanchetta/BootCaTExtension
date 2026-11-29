@@ -133,8 +133,8 @@ npm run package:firefox
 ```
 
 Compare the contents of dist/firefox with the uploaded extension ZIP: there should be no
-file-content differences. The build copies shared src files unchanged, injects package.json's
-version into the merged Firefox manifest, copies LICENSE/NOTICE, and prepares the locked PDF.js modules using the reviewed hash-guarded compatibility transformation. Other PDF.js assets retain their upstream bytes. Floating-control assets/functions are embedded deterministically by the build. No timestamps or absolute paths are injected into extension files.
+file-content differences. The build copies shared src files, injects package.json's
+version into the merged Firefox manifest, copies LICENSE/NOTICE, and prepares the locked PDF.js modules using the reviewed hash-guarded compatibility transformation. Other PDF.js assets retain their upstream bytes. Floating-control assets/functions and adapter data are embedded deterministically by the build. The development maintenance build also generates the external engine palette from the same packaged definitions; see SEARCH-ADAPTERS.md. No timestamps or absolute paths are injected into extension files.
 
 Third-party provenance:
 

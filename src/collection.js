@@ -1,3 +1,4 @@
+import { usesResultSetIdentity } from './search-engines/registry.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 // Provider-neutral records: future APIs/importers can emit the same shape.
 export function uniqueResults(collections) {
@@ -21,5 +22,5 @@ export function addCollection(collections, incoming, settings = DEFAULT_SETTINGS
 export function matchingCollection(collections, engine, pageURL, snapshot) {
   const canonical = value => { try { const url = new URL(value); url.hash = ''; return url.href; } catch { return null; } };
   return collections.find(item => item.engine === engine && canonical(item.pageURL) === canonical(pageURL) &&
-    (engine !== 'duckduckgo' && item.status !== 'no-results' || (snapshot?.resultSetKey && item.resultSetKey === snapshot.resultSetKey))) || null;
+    (!usesResultSetIdentity(engine) && item.status !== 'no-results' || (snapshot?.resultSetKey && item.resultSetKey === snapshot.resultSetKey))) || null;
 }

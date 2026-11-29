@@ -69,14 +69,8 @@ const { execFileSync } = require('node:child_process');
     // Extension-created tabs can navigate before Playwright attaches its routing
     // hooks. Point the batch-search provider at our real local server in this
     // temporary test build only. Production provider URLs are covered by unit tests.
-    const enginesPath = join(extension, 'engines.js'), engineSource = await readFile(enginesPath, 'utf8');
-    assert.ok(engineSource.includes('searchURL: "https://duckduckgo.com/"'));
-    const fixtureEngines = engineSource
-      .replace('searchURL: "https://duckduckgo.com/"', `searchURL: "${pdfOrigin}/search-fixture"`)
-      .replace('searchURL: "https://www.ecosia.org/search"', `searchURL: "${pdfOrigin}/ecosia-fixture"`)
-      .replace('const url = new URL(value);', `const url = new URL(value);\n    if (url.origin === '${pdfOrigin}' && url.pathname === '/search-fixture' && url.searchParams.get('q')) return ENGINES.find(engine => engine.id === 'duckduckgo');\n    if (url.origin === '${pdfOrigin}' && url.pathname === '/ecosia-fixture' && url.searchParams.get('q')) return ENGINES.find(engine => engine.id === 'ecosia');`)
-      .replace('if (!expectedHost) return', `if (!expectedHost && page.origin !== '${pdfOrigin}') return`);
-    await writeFile(enginesPath, fixtureEngines);
+    const { useLocalSearchEngines } = require('./browser/search-fixtures.cjs');
+    await useLocalSearchEngines(extension, pdfOrigin);
     context = await chromium.launchPersistentContext(join(root, 'profile'), {
       executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
       headless: true,

@@ -17,7 +17,7 @@ import { captureTabDocument } from './pdf-recovery.js';
 import { savePage, listSavedPages } from './page-store.js';
 import { getExtensionAPI } from './extension-api.js';
 const ext = getExtensionAPI();
-import { adapterForURL, extractResults } from "./engines.js";
+import { usesResultSetIdentity, adapterForURL, extractResults } from "./engines.js";
 import { parseURLs } from './core.js';
 import { matchingCollection, addCollection } from "./collection.js";
 import { createProjectSearchTabs, matchesProjectSearch } from './project-search-tabs.js';
@@ -141,7 +141,7 @@ const canonicalURL = value => { const url = new URL(value); url.hash = ''; retur
 const namedProject = project => !!project && (project.nameConfirmed === true || (project.nameConfirmed == null && !!project.name?.trim() && project.name !== 'Untitled project'));
 const collectionActions = createCollectionActions({ ext, serialize, assertProject, verifyBeforeClose: async (tab, result) => {
   const adapter = adapterForURL(tab.url);
-  if (adapter?.id !== 'duckduckgo') return true;
+  if (!adapter?.collection.verifyBeforeClose) return true;
   const snapshot = (await ext.scripting.executeScript({ target: { tabId: tab.id }, func: extractResults, args: [adapter] }))[0]?.result;
   return !!result.resultSetKey && snapshot?.resultSetKey === result.resultSetKey && canonicalURL(snapshot.pageURL) === canonicalURL(tab.url);
 } });
@@ -184,7 +184,7 @@ async function currentCollection(tab) {
   if (!engine) return null;
   const { collections = [] } = await ext.storage.local.get('collections');
   let snapshot;
-  if (engine.id === 'duckduckgo' || collections.some(item => item.status === 'no-results' && item.engine === engine.id && canonicalURL(item.pageURL) === canonicalURL(tab.url))) {
+  if (usesResultSetIdentity(engine.id) || collections.some(item => item.status === 'no-results' && item.engine === engine.id && canonicalURL(item.pageURL) === canonicalURL(tab.url))) {
     try {
       snapshot = (await ext.scripting.executeScript({ target: { tabId: tab.id }, func: extractResults, args: [engine] }))[0]?.result;
       if (!snapshot || canonicalURL(snapshot.pageURL) !== canonicalURL(tab.url)) return null;

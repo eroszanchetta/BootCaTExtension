@@ -31,6 +31,8 @@ Acceptance: clearing one issue does not clear another or restore a deliberate ex
 
 ## M3 — Complete search-engine adapters
 
+Implementation and manual checklist: [SEARCH-ADAPTERS.md](SEARCH-ADAPTERS.md). M2 is merged in PR #83; M3 readiness is determined by checks on its unmerged PR.
+
 Consolidate names/presentation, query capabilities, URL construction/recognition, result selectors/redirects, provider gates, collection identity and refresh requirements. Keep tab ownership, query history, manual No results and batch coordination provider-neutral. Preserve DDG appended-result identity and Google unreadable-link guidance. Injected functions must remain self-contained or receive serializable adapter data explicitly.
 
 Acceptance: common adapter contract tests plus existing engine-specific fixtures pass, with no live-provider heuristic changes. Future Bing work primarily adds an adapter, its presentation settings and fixtures.
