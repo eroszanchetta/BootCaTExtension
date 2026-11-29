@@ -1,5 +1,5 @@
-import { DOCUMENT_FORMATS } from './document-formats.js';
-export const SEARCH_FILE_TYPES = DOCUMENT_FORMATS.map(format => ({ id: format.id, label: format.label, extension: format.extensions[0] }));
+import { SEARCH_DOCUMENT_FORMATS } from './document-formats/registry.js';
+export const SEARCH_FILE_TYPES = SEARCH_DOCUMENT_FORMATS.map(format => ({ id: format.id, label: format.label, extension: format.extensions[0] }));
 export const DEFAULT_EXCLUDED_SITES = Object.freeze(['youtube.com', 'facebook.com', 'instagram.com', 'amazon.com']);
 function invalidFilter(field, message) { return Object.assign(new Error(message), { field }); }
 function normalizeDomain(raw) {

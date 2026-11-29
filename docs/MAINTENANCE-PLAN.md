@@ -39,6 +39,8 @@ Acceptance: common adapter contract tests plus existing engine-specific fixtures
 
 ## M4 — Unify format dispatch and extraction
 
+Implementation and manual checklist: [FORMAT-DISPATCH.md](FORMAT-DISPATCH.md). M3 is merged in PR #84; M4 readiness is determined by checks on its unmerged PR.
+
 Share format metadata and dispatch across downloads/imports. Preserve byte-based validation for imported files and existing MIME/content-sniffing precedence for responses. Provide consistent extraction results from separate PDF, DOCX, HTML and plain-text implementations; retain independent Readability/Defuddle choices. Keep fetching, session recovery, parsing, limits/cancellation and corpus assessment separate.
 
 Acceptance: all existing extraction/recovery/security fixtures pass, including wrapper/access responses, unsupported content and failures; adding a format does not require another parsing branch in the workspace controller. No OCR or PDF algorithm rewrite.

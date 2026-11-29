@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from './settings.js';
-import { normaliseText } from './extraction.js';
+import { normaliseText } from './extractors/text-utils.js';
 export const PDF_TEXT_LIMIT = DEFAULT_SETTINGS.pdfCharacters;
 
 // Baseline extraction, retained separately from the optional layout heuristics.

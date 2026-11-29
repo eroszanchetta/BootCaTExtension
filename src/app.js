@@ -13,7 +13,7 @@ import { corpusFingerprint, corpusSavedMessage } from './export-state.js';
 import { checkLanguage, hasLanguageWarning } from './language-detection.js';
 import { confirmAction } from './dialogs.js';
 import { initWorkspaceSections, openWorkspaceSection, setProjectSectionState } from './workspace-sections.js';
-import { extractDownloadedDocument, extractionContentType } from './binary-extraction.js';
+import { extractDownloadedDocument, extractCapturedDocument, extractionContentType } from './binary-extraction.js';
 import { fileWarnings, readPDFFile } from './pdf-recovery.js';
 import { formatByMIME, readImportedDocument } from './document-formats.js';
 import { initProjectUI, projectFilename } from './project-ui.js';
@@ -28,7 +28,6 @@ import { initVersionBadge } from './version.js';
 import { initSearchUI, readCollections } from './search-ui.js';
 import { initSeedsUI } from './seeds-ui.js';
 import { initProjectTabsUI } from './project-tabs-ui.js';
-import { extractDocument } from './extraction.js';
 import { extractionMetadata } from './corpus.js';
 
 initWorkspaceSections();
@@ -628,9 +627,7 @@ async function storeCapture({ url, finalURL, bytes, contentType, source, capture
   try {
     const extraction = await extractionQueue.run(async () => {
       active.signal.throwIfAborted();
-      return formatByMIME(contentType)
-        ? extractDownloadedDocument(bytes, contentType, { settings, sourceURL: finalURL, signal: active.signal })
-        : extractDocument(bytes, contentType, { settings, extractor: captureOptions.extractor, sourceURL: finalURL });
+      return extractCapturedDocument(bytes, contentType, { settings, extractor: captureOptions.extractor, sourceURL: finalURL, signal: active.signal });
     }, { priority: true });
     if (resetting) return;
     const previous = source === 'local-file' ? (await storage.readDownloadTarget(projectId, url)).entry?.doc?.extraction : null;

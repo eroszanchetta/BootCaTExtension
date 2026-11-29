@@ -49,6 +49,7 @@ export async function workspace(projectId, options = {}) {
   let archive, lastFilename, downloads = 0, confirm = true, reset, fetched = [], language = options.language || 'none';
   const local = options.local || { [SETTINGS_KEY]: { version: 1, revision: 0, values: options.settings || {} } };
   const createManualIndicatorForTest = entry => { const node = new Element(); updateManualIndicator(node,entry); return node; };
+  const optionsExtractor = options.extractor || (async () => extracted('Downloaded corpus text'));
   const context = vm.createContext({
     needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage, hasDocumentWarning, hasLengthWarning, lengthMessage, createManualIndicator: entry => createManualIndicatorForTest(entry), updateManualIndicator, DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit,
     console, navigator: options.navigator || {}, Blob, URL: { createObjectURL: value => { archive = value; downloads++; return 'blob:test'; }, revokeObjectURL() {} },
@@ -72,8 +73,8 @@ export async function workspace(projectId, options = {}) {
     initProjectTabsUI: () => ({ refresh() {}, destroy() {} }),
     DEFUDDLE_AVAILABLE: true, storage: options.storage || storage, ...pages, parseURLs, filenameFor, FILE_LIMIT, urlListWarning, makeStoredZIP, corpusURLList, excludedURLList, makeMetadataWorkbook: options.makeMetadataWorkbook || makeMetadataWorkbook, createExportLayout, originalTextFilename, extractionMetadata, fileWarnings, readPDFFile, formatByMIME, readImportedDocument,
     extractionContentType: (bytes, type) => type,
-    extractDownloadedDocument: options.extractor || (async () => extracted('Downloaded corpus text')),
-    extractDocument: () => extracted('Captured corpus text'),
+    extractDownloadedDocument: optionsExtractor,
+    extractCapturedDocument: (bytes, type, captureOptions) => formatByMIME(type) ? optionsExtractor(bytes, type, captureOptions) : extracted('Captured corpus text'),
     fetchFile: async (url, signal, limit) => {
       fetched.push(url);
       if (options.fetch) return options.fetch(url, signal, limit);

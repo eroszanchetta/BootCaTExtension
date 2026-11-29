@@ -1,3 +1,4 @@
+import { extensionForMIME } from './document-formats/registry.js';
 import { DEFAULT_SETTINGS, fileLimit } from './settings.js';
 // Browser-independent functions: also exercised by the Node tests.
 export const FILE_LIMIT = fileLimit(DEFAULT_SETTINGS);
@@ -32,8 +33,7 @@ export function parseURLs(text) {
 }
 
 export function filenameFor(url, type, index) {
-  const extensions = { "text/html": "html", "application/xhtml+xml": "html", "text/plain": "txt", "application/pdf": "pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx", "application/json": "json", "application/xml": "xml", "text/xml": "xml" };
-  const extension = extensions[type.split(";")[0].trim().toLowerCase()] || "bin";
+  const extension = extensionForMIME(type);
   // Numbered names prevent collisions; never use server-supplied filesystem paths.
   const host = new URL(url).hostname.replace(/[^a-z0-9.-]/gi, "_").slice(0, 80);
   return `pages/${String(index + 1).padStart(4, "0")}-${host}.${extension}`;
