@@ -43,9 +43,15 @@ export async function sourceFiles(root = ROOT) {
     if (error.code !== 'ENOENT') throw error;
   }
   if (repository) {
-    const result = await promisify(execFile)('git', ['-C', root, 'ls-files', '--cached', '-z'], {
-      maxBuffer: 16 * 1024 * 1024,
-    });
+    // CI mounts an explicitly selected checkout with a different owner. Trust
+    // only this exact read-only invocation; do not edit global Git settings.
+    const result = await promisify(execFile)(
+      'git',
+      ['-c', `safe.directory=${resolve(root)}`, '-C', root, 'ls-files', '--cached', '-z'],
+      {
+        maxBuffer: 16 * 1024 * 1024,
+      },
+    );
     tracked = new Set(result.stdout.split('\0').filter(Boolean));
   }
   async function add(name) {
