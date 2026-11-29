@@ -52,7 +52,7 @@ test('saving once disables duplicate downloads across focus and reload; edits an
 test('an export failure keeps saving available and stores no successful-export receipt', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
-    const app = await workspace('failed', { makeMetadataWorkbook: async () => { throw new Error('ZIP preparation failed'); } });
+    const app = await workspace('failed', { buildCorpusExport: async () => { throw new Error('ZIP preparation failed'); } });
     await app.input('urls', 'https://example.org/'); await app.click('start'); await app.click('export');
     assert.equal(app.get('export').disabled, false); assert.equal(app.downloads(), 0);
     assert.match(app.get('export-status').textContent, /Could not export corpus.*Please try again/);

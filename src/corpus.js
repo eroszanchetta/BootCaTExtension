@@ -1,6 +1,7 @@
+import { isIncludedDocument } from './corpus-selection.js';
 // ZIP contents are rebuilt after a user changes document inclusion.
 export function corpusFiles(documents) {
-  return documents.filter(doc => doc.extraction.status === 'ok' && doc.extraction.included)
+  return documents.filter(isIncludedDocument)
     .map(doc => ({ name: doc.textFilename, data: doc.extraction.text + '\n' }));
 }
 export function extractionMetadata(documents) {

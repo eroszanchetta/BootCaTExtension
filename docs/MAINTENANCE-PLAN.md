@@ -47,6 +47,8 @@ Acceptance: all existing extraction/recovery/security fixtures pass, including w
 
 ## M5 — Separate corpus preparation and export formats
 
+Implementation and manual checklist: [CORPUS-EXPORT.md](CORPUS-EXPORT.md). M4 is merged in PR #85; M5 readiness is determined by checks on its unmerged PR.
+
 Extract a shared export view with document selection, metadata, safe paths and lazy access to stored Blobs. Move current ZIP assembly out of app.js; separate report/text serializers and UI download/receipt handling. Keep .bootcat project saving separate because it preserves complete project state.
 
 Acceptance: M1 export paths/content/report semantics are unchanged, large-file saving and cancellation still work, and future exporters can reuse selection/metadata without knowing workspace DOM or IndexedDB details.

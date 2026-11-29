@@ -9,26 +9,22 @@ import { initPortableUI } from './portable-ui.js';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit } from './settings.js';
 import { createProjectWork, createExtractionQueue } from './project-work.js';
 import { initTextReview } from './text-review.js';
-import { corpusFingerprint, corpusSavedMessage } from './export-state.js';
+import { initCorpusExportUI } from './corpus-export-ui.js';
 import { checkLanguage, hasLanguageWarning } from './language-detection.js';
 import { confirmAction } from './dialogs.js';
 import { initWorkspaceSections, openWorkspaceSection, setProjectSectionState } from './workspace-sections.js';
 import { extractDownloadedDocument, extractCapturedDocument, extractionContentType } from './binary-extraction.js';
 import { fileWarnings, readPDFFile } from './pdf-recovery.js';
 import { formatByMIME, readImportedDocument } from './document-formats.js';
-import { initProjectUI, projectFilename } from './project-ui.js';
+import { initProjectUI } from './project-ui.js';
 import { listSavedPages, readSavedPage, removeSavedPage } from './page-store.js';
 import * as storage from './project-store.js';
 import { getExtensionAPI } from './extension-api.js';
 import { parseURLs, filenameFor, fetchFile, urlListWarning } from './core.js';
-import { makeStoredZIP } from './zip-blob.js';
-import { createExportLayout, originalTextFilename } from './export-layout.js';
-import { makeMetadataWorkbook, corpusURLList, excludedURLList } from './metadata-xlsx.js';
 import { initVersionBadge } from './version.js';
 import { initSearchUI, readCollections } from './search-ui.js';
 import { initSeedsUI } from './seeds-ui.js';
 import { initProjectTabsUI } from './project-tabs-ui.js';
-import { extractionMetadata } from './corpus.js';
 
 initWorkspaceSections();
 const ext = getExtensionAPI(), VERSION = initVersionBadge();
@@ -41,8 +37,9 @@ function updateLimitHints() {
 }
 let portableBusy = false, portableUI;
 let ready = false, running = false, downloading = false, importing = false, stopping = false, resetting = false, controller = null;
-let projectId, state, entries = [], searchUI, seedsUI, projectTabsUI, archiveURL = null, previewURL = null, previewFilename = null, textReview;
-let exportSaved = false, exportRevision = 0, exportHighlightTimer;
+let projectId, state, entries = [], searchUI, seedsUI, projectTabsUI, previewURL = null, previewFilename = null, textReview;
+let corpusExportUI, exportHighlightTimer;
+const isCorpusExportSaved = () => !!corpusExportUI?.isSaved();
 let writes = Promise.resolve(), pendingWrites = 0, writeError = null, capturesPending = false, refreshing = false;
 let pickingDocument = false, documentImportTarget = null, documentImportStatus = { url: null, message: '' };
 const documentImportMessages = new Map(), pendingResolutions = new Map();
@@ -89,28 +86,12 @@ textReview = initTextReview({ root: document, confirm: confirmAction, run: (task
 window.addEventListener('beforeunload', event => {
   if (!resetting && (portableBusy || running || downloading || importing || documentJobs.size || seedsUI?.isBusy() || pendingWrites || textReview?.isDirty() || projectUI.isSaving?.())) { event.preventDefault(); event.returnValue = ''; }
 });
-function revokeArchive() {
-  if (archiveURL) { URL.revokeObjectURL(archiveURL); archiveURL = null; }
-}
+function revokeArchive() { corpusExportUI?.revoke(); }
 function invalidateArchive() {
   portableUI?.refresh?.();
-  exportRevision++; revokeArchive();
-  if (exportSaved) ui['export-status'].textContent = 'Project changed. Export your corpus again to download an updated ZIP.';
-  exportSaved = false; ui['export-status'].classList.toggle('saved', false);
-  document.getElementById('export-label').textContent = 'Export Corpus';
-  ui.export.disabled = !ready || running || isBatchActive() || importing || hasDocumentWork() || remoteActivity.exclusive || exportSaved || !entries.length;
-  renderExportGuidance();
+  corpusExportUI?.invalidate();
 }
-async function refreshExportState(saved) {
-  const revision = exportRevision, id = projectId;
-  const fingerprint = await corpusFingerprint(saved, projectUI.snapshot(), await readCollections());
-  if (resetting || id !== projectId || revision !== exportRevision) return;
-  exportSaved = saved.corpusExport?.fingerprint === fingerprint && saved.corpusExport.filename === `Corpus ${projectFilename(projectUI.snapshot().name)}.zip`;
-  ui['export-status'].textContent = exportSaved ? corpusSavedMessage(saved.corpusExport.filename) : 'Export your corpus as a ZIP file to your computer.';
-  ui['export-status'].classList.toggle('saved', exportSaved);
-  document.getElementById('export-label').textContent = exportSaved ? 'Corpus exported' : 'Export Corpus';
-  renderExportGuidance();
-}
+async function refreshExportState(saved) { await corpusExportUI.refresh(saved); }
 function report(error) {
   if (resetting) return;
   const full = error?.name === 'QuotaExceededError' || /quota/i.test(error?.message || '');
@@ -149,7 +130,7 @@ function updateControls() {
   ui.start.disabled = !idle || !pending;
   const parsed = idle ? parseURLs(ui.urls.value) : null;
   if (!inclusionJobs.size) document.getElementById('download-readiness').textContent = !idle ? '' : parsed.errors.length ? parsed.errors[0] : pending ? '' : parsed.urls.length ? 'All listed URLs have been downloaded. Add more URLs to download additional documents.' : 'Add URLs in the URLs section to start building your corpus.';
-  ui.export.disabled = !ready || exclusive || batch || importing || hasDocumentWork() || exportSaved || !entries.length;
+  ui.export.disabled = !ready || exclusive || batch || importing || hasDocumentWork() || isCorpusExportSaved() || !entries.length;
   ui.urls.disabled = !ready || exclusive || batch;
   ui['project-language'].disabled = !ready || exclusive || batch || hasDocumentWork();
   ui['recheck-language'].disabled = !ready || exclusive || batch || hasDocumentWork() || !entries.some(entry => entry.doc?.extraction.status === 'ok');
@@ -202,10 +183,10 @@ function renderExportGuidance() {
   const included = entries.filter(entry => !needsAttention(entry) && entry.doc.extraction.included).length;
   banner.hidden = !included;
   if (!included) return;
-  document.getElementById('export-guidance-title').textContent = exportSaved ? 'Your corpus download has started.' : 'Your corpus is ready to export.';
-  document.getElementById('export-guidance-detail').textContent = exportSaved ? 'Check your browser’s downloads for the corpus ZIP file.' : `${included.toLocaleString()} document${included === 1 ? ' is' : 's are'} included.`;
-  document.getElementById('export-guidance-issues').hidden = exportSaved || !entries.some(needsAttention);
-  document.getElementById('go-to-export').hidden = exportSaved;
+  document.getElementById('export-guidance-title').textContent = isCorpusExportSaved() ? 'Your corpus download has started.' : 'Your corpus is ready to export.';
+  document.getElementById('export-guidance-detail').textContent = isCorpusExportSaved() ? 'Check your browser’s downloads for the corpus ZIP file.' : `${included.toLocaleString()} document${included === 1 ? ' is' : 's are'} included.`;
+  document.getElementById('export-guidance-issues').hidden = isCorpusExportSaved() || !entries.some(needsAttention);
+  document.getElementById('go-to-export').hidden = isCorpusExportSaved();
 }
 function goToExport() {
   if (document.getElementById('export-guidance').hidden || ui.export.disabled) return;
@@ -695,82 +676,6 @@ ui['recheck-language'].addEventListener('click', () => work(async () => {
     ui['language-status'].textContent = `${stopping ? 'Stopped. ' : ''}${checked} of ${documents.length} saved texts rechecked. No documents were downloaded again.`;
   } finally { ui.stop.disabled = true; }
 }));
-ui.export.addEventListener('click', () => {
-  if (ui.export.disabled) return;
-  return work(async () => {
-    openWorkspaceSection('project-section', { scroll: true });
-    if ((await listSavedPages()).length) { capturesPending = true; ui['export-status'].textContent = 'Captured pages are waiting to be processed. Save your corpus after recovery finishes.'; return; }
-    await flushWrites();
-    const saved = await storage.loadWorkspace(projectId), project = projectUI.snapshot();
-    const collections = await readCollections();
-    const fingerprint = await corpusFingerprint(saved, project, collections);
-    // Another workspace window may have saved this snapshot since our last focus.
-    if (saved.corpusExport?.fingerprint === fingerprint && saved.corpusExport.filename === `Corpus ${projectFilename(project.name)}.zip`) { await refreshExportState(saved); return; }
-    if (resetting) return;
-    const layout = createExportLayout(saved.entries);
-    const exportedAt = new Date().toISOString(), signal = (controller = new AbortController()).signal;
-    ui.status.textContent = 'Preparing ZIP from saved pages… Your project remains saved if export fails.';
-    try {
-      invalidateArchive();
-      document.getElementById('export-label').textContent = 'Saving corpus…';
-      ui['export-status'].textContent = 'Preparing your corpus ZIP…';
-      {
-        async function* files() {
-          yield { name: 'Report.xlsx', blob: await makeMetadataWorkbook(saved.entries, { signal, timestamp: new Date(exportedAt) }) };
-          yield { name: 'url_list.txt', blob: new Blob([corpusURLList(saved.entries)], { type: 'text/plain;charset=utf-8' }) };
-          yield { name: 'url_list_excluded.txt', blob: new Blob([excludedURLList(saved.entries, saved.draft.urls)], { type: 'text/plain;charset=utf-8' }) };
-          for (const [name, field] of [['seeds.txt', 'seeds'], ['tuples.txt', 'tuples']]) {
-            yield { name, blob: new Blob([saved.draft[field] || ''], { type: 'text/plain;charset=utf-8' }) };
-          }
-          for (const entry of saved.entries) {
-            for (const name of entry.fileNames) {
-              const blob = await storage.readOriginal(projectId, name);
-              if (!blob) throw new Error('An original file is missing from browser storage');
-              yield { name: layout.nameFor(name), blob };
-            }
-            if (entry.doc?.extraction.status === 'ok' && entry.doc.extraction.included) {
-              const blob = await storage.readText(projectId, entry.url);
-              if (!blob) throw new Error('An extracted text is missing from browser storage');
-              yield { name: layout.nameFor(entry.doc.textFilename), blob: new Blob([blob, '\n']) };
-            }
-            if (entry.doc?.extraction.status === 'ok') {
-              const blob = await storage.readOriginalText(projectId, entry.url);
-              if (!blob) throw new Error('An original extracted text is missing from browser storage');
-              yield { name: layout.nameFor(originalTextFilename(entry.doc)), blob };
-            }
-            if (entry.doc?.rawTextFilename) {
-              const blob = await storage.readRawText(projectId, entry.url);
-              if (!blob) throw new Error('A raw PDF extraction is missing from browser storage');
-              yield { name: layout.nameFor(entry.doc.rawTextFilename), blob: new Blob([blob, '\n']) };
-            }
-          }
-          const json = [
-            ['project.json', { ...project, draft: saved.draft, batch: saved.batch }],
-            ['results.json', { version: VERSION, project, startedAt: saved.batch.startedAt, exportedAt, results: layout.entries.map(entry => entry.record) }],
-            ['extraction.json', { version: VERSION, project, exportedAt, documents: extractionMetadata(layout.entries.filter(entry => entry.doc).map(entry => entry.doc)) }],
-            ['searches.json', { version: VERSION, project, collections }]
-          ];
-          for (const [name, value] of json) yield { name, blob: new Blob([JSON.stringify(value, null, 2)]) };
-        }
-        const archive = await makeStoredZIP(files(), { signal, timestamp: new Date(exportedAt) });
-        if (resetting || signal.aborted) return;
-        archiveURL = URL.createObjectURL(archive);
-      }
-      const link = document.createElement('a'); link.href = archiveURL;
-      link.download = `Corpus ${projectFilename(project.name)}.zip`;
-      document.body.append(link); link.click(); link.remove();
-      const receipt = { fingerprint, filename: link.download, exportedAt };
-      await storage.saveCorpusExport(projectId, receipt);
-      if (resetting) return;
-      await flushWrites();
-      await refreshExportState({ ...(await storage.loadWorkspace(projectId)), corpusExport: receipt });
-      ui.status.textContent = 'Corpus ZIP sent to your browser. Your project is still saved in this browser.';
-    } catch (error) {
-      if (!resetting) { document.getElementById('export-label').textContent = 'Export Corpus'; ui['export-status'].textContent = `Could not export corpus: ${error.message}. Please try again.`; }
-      throw error;
-    } finally { controller = null; }
-  });
-});
 for (const [id, key, type] of [['urls', 'urls', 'input'], ['engine', 'engine', 'change']]) {
   ui[id].addEventListener(type, () => { queueDraft({ [key]: ui[id].value }); if (id === 'urls') warnURLs(); });
 }
@@ -791,6 +696,14 @@ window.addEventListener('focus', async () => {
     else { await restore(); await refreshActivity(); }
     await importSavedPages();
   } catch (error) { report(error); } finally { refreshing = false; }
+});
+
+corpusExportUI = initCorpusExportUI({
+  root: document, urlAPI: URL, store: storage, getProject: () => projectUI.snapshot(), getProjectId: () => projectId,
+  readCollections, listPendingCaptures: listSavedPages, run: work, flush: flushWrites,
+  beforeExport: () => openWorkspaceSection('project-section', { scroll: true }),
+  onPendingCaptures: () => { capturesPending = true; }, isResetting: () => resetting,
+  onController: value => { controller = value; }, onStateChange: updateControls, onInvalidate: invalidateArchive, version: VERSION
 });
 
 portableUI = initPortableUI({
@@ -828,7 +741,7 @@ portableUI = initPortableUI({
     } });
     recoveryFeedback = initRecoveryFeedback({ getRow: url => rows.get(url), isBlocked: () => resetting || pickingDocument || !!document.querySelector('dialog[open]') });
     downloadFeedbackUI = initDownloadFeedbackUI({ getProjectId: () => projectId, onExport: goToExport, getCorpusState: () => ({
-      included: entries.filter(entry => !needsAttention(entry) && entry.doc.extraction.included).length, exportSaved
+      included: entries.filter(entry => !needsAttention(entry) && entry.doc.extraction.included).length, exportSaved: isCorpusExportSaved()
     }) });
     engineDefaultUI = initEngineDefaultUI({ getProjectId: () => projectId });
     projectTabsUI = initProjectTabsUI({ getProjectId: () => projectId, onState: value => seedsUI?.updateTabState(value) });
