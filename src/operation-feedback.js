@@ -8,18 +8,23 @@ import { pendingReviewCriteria } from './document-assessment.js';
  * @returns {import('./contracts.js').OperationOutcome} */
 export function importedFileOutcome(entry) {
   const extraction = entry.doc?.extraction;
-  if (extraction?.status !== 'ok') return { tone: 'warning', message: 'File imported · text still unavailable' };
-  const issues = pendingReviewCriteria(extraction).map(criterion => criterion.id);
-  if (issues.includes('language')) return { tone: 'warning', message: 'File imported · language review needed' };
-  if (issues.includes('length')) return { tone: 'warning', message: 'File imported · length review needed' };
+  if (extraction?.status !== 'ok')
+    return { tone: 'warning', message: 'File imported · text still unavailable' };
+  const issues = pendingReviewCriteria(extraction).map((criterion) => criterion.id);
+  if (issues.includes('language'))
+    return { tone: 'warning', message: 'File imported · language review needed' };
+  if (issues.includes('length'))
+    return { tone: 'warning', message: 'File imported · length review needed' };
   return { tone: 'success', message: 'Download recovered' };
 }
 /** @param {import('./contracts.js').ExtractionResult} extraction
  * @returns {import('./contracts.js').OperationOutcome} */
 export function recoveredTextOutcome(extraction) {
-  const issues = pendingReviewCriteria(extraction).map(criterion => criterion.id);
-  if (issues.includes('length')) return { tone: 'warning', message: 'Text saved · length review needed' };
-  if (issues.includes('language')) return { tone: 'warning', message: 'Text saved · language review needed' };
+  const issues = pendingReviewCriteria(extraction).map((criterion) => criterion.id);
+  if (issues.includes('length'))
+    return { tone: 'warning', message: 'Text saved · length review needed' };
+  if (issues.includes('language'))
+    return { tone: 'warning', message: 'Text saved · language review needed' };
   return { tone: 'success', message: 'Text recovered' };
 }
 /** @param {Element} target @param {import('./contracts.js').OperationOutcome} outcome @param {Element} text */

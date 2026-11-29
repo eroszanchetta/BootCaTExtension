@@ -15,7 +15,7 @@ async function files(root, prefix = '') {
   const result = [];
   for (const entry of await readdir(join(root, prefix), { withFileTypes: true })) {
     const name = prefix + entry.name;
-    if (entry.isDirectory()) result.push(...await files(root, name + '/'));
+    if (entry.isDirectory()) result.push(...(await files(root, name + '/')));
     else result.push(name);
   }
   return result.sort();
@@ -30,13 +30,22 @@ try {
   }
   console.log('Rebuilding the reviewer source archive in a clean temporary directory…');
   await run('npm', ['ci', '--ignore-scripts'], { cwd: temporary, maxBuffer: 16 * 1024 * 1024 });
-  await run(process.execPath, ['scripts/build.mjs', 'all'], { cwd: temporary, maxBuffer: 16 * 1024 * 1024 });
+  await run(process.execPath, ['scripts/build.mjs', 'all'], {
+    cwd: temporary,
+    maxBuffer: 16 * 1024 * 1024,
+  });
   for (const target of TARGETS) {
-    const expected = join(ROOT, 'dist', target), actual = join(temporary, 'dist', target);
-    const names = await files(expected), rebuilt = await files(actual);
-    if (JSON.stringify(names) !== JSON.stringify(rebuilt)) throw new Error(`Rebuilt ${target} file list differs`);
+    const expected = join(ROOT, 'dist', target),
+      actual = join(temporary, 'dist', target);
+    const names = await files(expected),
+      rebuilt = await files(actual);
+    if (JSON.stringify(names) !== JSON.stringify(rebuilt))
+      throw new Error(`Rebuilt ${target} file list differs`);
     for (const name of names) {
-      const [a, b] = await Promise.all([readFile(join(expected, name)), readFile(join(actual, name))]);
+      const [a, b] = await Promise.all([
+        readFile(join(expected, name)),
+        readFile(join(actual, name)),
+      ]);
       if (!a.equals(b)) throw new Error(`Rebuilt ${target}/${name} differs`);
     }
     console.log(`Verified clean-source ${target} rebuild: ${names.length} identical files.`);
@@ -45,4 +54,6 @@ try {
   if (error.stdout) console.error(error.stdout);
   if (error.stderr) console.error(error.stderr);
   throw error;
-} finally { await rm(temporary, { recursive: true, force: true }); }
+} finally {
+  await rm(temporary, { recursive: true, force: true });
+}

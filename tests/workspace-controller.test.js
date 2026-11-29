@@ -20,6 +20,11 @@ test('the public workspace snapshot is detached from controller and stored docum
     assert.equal(next.entries.length, 1);
     assert.equal(next.entries[0].doc.extraction.included, true);
     assert.equal(next.state.draft.urls, 'https://example.org/one');
-    assert.equal((await storage.loadWorkspace('snapshot')).entries[0].doc.extraction.included, true);
-  } finally { delete globalThis.indexedDB; }
+    assert.equal(
+      (await storage.loadWorkspace('snapshot')).entries[0].doc.extraction.included,
+      true,
+    );
+  } finally {
+    delete globalThis.indexedDB;
+  }
 });
