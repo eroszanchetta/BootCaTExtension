@@ -1,9 +1,9 @@
 import { INITIAL_LANGUAGE_DETECTOR } from './language-strategies.js';
-import { validateCorpusOptions, applyLengthFilter, hasLengthWarning } from './corpus-options.js';
+import { validateCorpusOptions } from './corpus-options.js';
+import { applyCorpusFilters, setInclusionChoice, acceptDocumentWarnings, inheritDocumentDecisions } from './document-assessment.js';
 import { manualActions } from './manual-intervention.js';
 import { LEGACY_SEARCH_ENGINE } from './search-engine-options.js';
 import { DEFAULT_EXCLUDED_SITES } from './search-filters.js';
-import { hasLanguageWarning } from './language-detection.js';
 import { transaction, STORES } from './storage-db.js';
 import { parseURLs } from './core.js';
 const initialDraft = (defaults = {}) => ({ key: 'draft', urls: '', query: '', engine: defaults.engine ?? LEGACY_SEARCH_ENGINE, ...validateCorpusOptions({ ...defaults, languageDetector: defaults.languageDetector ?? INITIAL_LANGUAGE_DETECTOR }), optionsRevision: 0, seenCollections: [], seeds: '', tupleLength: '3', tupleCount: '10', tuples: '', preparedQueries: [], preparedQueryBases: null, preparedFilters: null, searchFileType: '', searchSite: '', excludedSites: (defaults.excludedSites ?? DEFAULT_EXCLUDED_SITES).join('\n') });
@@ -17,7 +17,7 @@ function saveOrderedEntry(tx, entry) {
   const meta = tx.objectStore('meta'), documents = tx.objectStore('documents');
   const draft = meta.get('draft');
   draft.onsuccess = () => {
-    if (entry.doc) entry.doc.extraction = applyLengthFilter(entry.doc.extraction, validateCorpusOptions(draft.result));
+    if (entry.doc) entry.doc.extraction = applyCorpusFilters(entry.doc.extraction, validateCorpusOptions(draft.result));
     const order = meta.get('documentOrder');
     order.onsuccess = () => {
       const position = order.result?.urls.indexOf(entry.url) ?? -1;
@@ -153,8 +153,7 @@ export function saveDocument(projectId, record, document, original, { advance = 
       const entry = { url: record.url, record: { ...record }, doc, fileNames: [...(previous?.fileNames || []), record.filename], originalBytes: (previous?.originalBytes || 0) + blob.size };
       if (previous?.record) entry.record.previousAttempt = previous.record;
       entry.doc.manualInterventions = [...new Set([...manualActions(previous || {}), ...manualActions(entry)])];
-      if (previous?.doc?.extraction.inclusionOverride !== undefined) entry.doc.extraction.inclusionOverride = previous.doc.extraction.inclusionOverride;
-      if (previous?.doc?.extraction.lengthCheck) entry.doc.extraction.lengthCheck = previous.doc.extraction.lengthCheck;
+      entry.doc.extraction = inheritDocumentDecisions(entry.doc.extraction, previous?.doc?.extraction);
       saveOrderedEntry(tx, entry);
       tx.objectStore('files').add({ name: record.filename, blob });
       const textBlob = new Blob([text || ''], { type: 'text/plain;charset=utf-8' });
@@ -188,11 +187,9 @@ export function setIncluded(projectId, url, included) {
     request.onsuccess = () => {
       if (!request.result?.doc) { fail(new Error('Document not found')); return; }
       const entry = request.result;
-      const next = entry.doc.extraction.status === 'ok' && !hasLanguageWarning(entry.doc.extraction) && included;
-      if (next !== entry.doc.extraction.included) entry.doc.manualInterventions = [...new Set([...manualActions(entry), 'inclusion-change'])];
-      entry.doc.extraction.included = next;
-      entry.doc.extraction.inclusionOverride = next;
-      if (entry.doc.extraction.languageCheck && !hasLanguageWarning(entry.doc.extraction)) entry.doc.extraction.languageCheck.inclusionBeforeCheck = included;
+      const next = setInclusionChoice(entry.doc.extraction, included);
+      if (next.included !== entry.doc.extraction.included) entry.doc.manualInterventions = [...new Set([...manualActions(entry), 'inclusion-change'])];
+      entry.doc.extraction = next;
       saveOrderedEntry(tx, entry);
     };
   });
@@ -218,14 +215,9 @@ export function acceptDocumentIssues(projectId, url) {
     request.onsuccess = () => {
       const entry = request.result, e = entry?.doc?.extraction;
       if (!e || e.status !== 'ok') { fail(new Error('Document changed. Reopen its details.')); return; }
-      const actions = new Set(manualActions(entry));
-      if (hasLanguageWarning(e)) {
-        e.languageCheck = { ...e.languageCheck, accepted: true, acceptedAt: new Date().toISOString(), inclusionBeforeCheck: true };
-        actions.add('language-override');
-      }
-      if (hasLengthWarning(e)) { e.lengthCheck = { ...e.lengthCheck, accepted: true }; actions.add('length-override'); }
-      e.included = true; e.inclusionOverride = true;
-      entry.doc.manualInterventions = [...actions];
+      const actions = manualActions(entry), accepted = acceptDocumentWarnings(e);
+      entry.doc.extraction = accepted.extraction;
+      entry.doc.manualInterventions = [...new Set([...actions, ...accepted.manualActions])];
       saveOrderedEntry(tx, entry); done(entry);
     };
   });
@@ -240,7 +232,7 @@ export function saveCorpusOptions(projectId, values, revision) {
       Object.assign(draft, options, { optionsRevision: revision + 1 }); meta.put(draft);
       const docs = tx.objectStore('documents'), all = docs.getAll();
       all.onsuccess = () => {
-        for (const entry of all.result) if (entry.doc) { entry.doc.extraction = applyLengthFilter(entry.doc.extraction, options); docs.put(entry); }
+        for (const entry of all.result) if (entry.doc) { entry.doc.extraction = applyCorpusFilters(entry.doc.extraction, options); docs.put(entry); }
       };
       done({ options, revision: draft.optionsRevision });
     };

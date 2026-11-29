@@ -23,6 +23,8 @@ Acceptance: existing regression suites pass, the new cross-feature/export contra
 
 ## M2 — Centralize document assessment and filters
 
+Implementation and manual checklist: [DOCUMENT-ASSESSMENT.md](DOCUMENT-ASSESSMENT.md). M1 is merged in PR #82; M2 readiness is determined by checks on its unmerged PR.
+
 Separate language/length assessments from a single decision layer combining issues, acceptance and deliberate inclusion/exclusion. Share issue descriptions with rendering and completion/recovery feedback. Keep technical processing limits distinct from corpus selection. Adapt to existing saved fields instead of migrating project format.
 
 Acceptance: clearing one issue does not clear another or restore a deliberate exclusion; editing, recovery, rechecks and reopening retain 2.2 semantics. A new criterion has a documented integration point independent of extraction and storage plumbing.
