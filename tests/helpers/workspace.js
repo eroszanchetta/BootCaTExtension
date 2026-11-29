@@ -1,3 +1,4 @@
+import { initCorpusExportUI } from '../../src/corpus-export-ui.js';
 import { needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage } from '../../src/document-assessment.js';
 import { hasDocumentWarning, hasLengthWarning, lengthMessage } from '../../src/corpus-options.js';
 import { updateManualIndicator } from '../../src/manual-intervention.js';
@@ -6,17 +7,12 @@ import { recoveryOutcome, preserveRecoveryInclusion } from '../../src/recovery-f
 import { DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit } from '../../src/settings.js';
 import { createProjectWork, createExtractionQueue } from '../../src/project-work.js';
 import { initTextReview } from '../../src/text-review.js';
-import { corpusFingerprint, corpusSavedMessage } from '../../src/export-state.js';
 import { checkLanguage, hasLanguageWarning, languageMessage } from '../../src/language-detection.js';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import * as storage from '../../src/project-store.js';
 import * as pages from '../../src/page-store.js';
 import { parseURLs, filenameFor, FILE_LIMIT, urlListWarning } from '../../src/core.js';
-import { makeStoredZIP } from '../../src/zip-blob.js';
-import { makeMetadataWorkbook, corpusURLList, excludedURLList } from '../../src/metadata-xlsx.js';
-import { createExportLayout, originalTextFilename } from '../../src/export-layout.js';
-import { extractionMetadata } from '../../src/corpus.js';
 import { fileWarnings, readPDFFile } from '../../src/pdf-recovery.js';
 import { formatByMIME, readImportedDocument } from '../../src/document-formats.js';
 class Element {
@@ -53,7 +49,7 @@ export async function workspace(projectId, options = {}) {
   const context = vm.createContext({
     needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage, hasDocumentWarning, hasLengthWarning, lengthMessage, createManualIndicator: entry => createManualIndicatorForTest(entry), updateManualIndicator, DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit,
     console, navigator: options.navigator || {}, Blob, URL: { createObjectURL: value => { archive = value; downloads++; return 'blob:test'; }, revokeObjectURL() {} },
-    AbortController, TextEncoder, Date, crypto, queueMicrotask, corpusFingerprint, corpusSavedMessage, initTextReview, createProjectWork, createExtractionQueue,
+    AbortController, TextEncoder, Date, crypto, queueMicrotask, initCorpusExportUI: config => initCorpusExportUI({ ...config, ...(options.buildCorpusExport ? { build: options.buildCorpusExport } : {}) }), initTextReview, createProjectWork, createExtractionQueue,
     setTimeout: (fn, delay) => { if (delay < 1000) { queueMicrotask(fn); return 0; } return setTimeout(fn, delay); }, clearTimeout,
     document: { getElementById: get, createElement: tag => { const node = new Element(); if (tag === 'a') node.click = () => { lastFilename = node.download; }; return node; }, createElementNS: () => new Element(), createTextNode: text => ({ textContent: text }), body: new Element() },
     confirmAction: async () => confirm,
@@ -61,7 +57,7 @@ export async function workspace(projectId, options = {}) {
     getExtensionAPI: () => ({ storage: { local: { get: async key => ({ [key]: local[key] }) }, onChanged: { addListener(fn) { listeners.push(fn); } } } }),
     initProjectUI: callbacks => { reset = callbacks.onReset; return { ready: Promise.resolve(), snapshot: () => projectId ? { id: projectId, name: 'Test corpus', language } : null, setLanguage: async value => { language = value; } }; },
     checkLanguage, hasLanguageWarning, languageMessage,
-    initSearchUI: () => ({ flush() {}, destroy() {} }), readCollections: async () => [], projectFilename: name => name,
+    initSearchUI: () => ({ flush() {}, destroy() {} }), readCollections: async () => [],
     initPortableUI: () => ({ save() {}, choose() {}, confirmReplacement: async () => confirm }),
     initVersionBadge: () => '2.0.0',
     initWorkspaceSections() {}, openWorkspaceSection(...args) { options.onOpenSection?.(...args); }, setProjectSectionState() {},
@@ -71,7 +67,7 @@ export async function workspace(projectId, options = {}) {
     initDownloadFeedbackUI: () => ({ destroy() {} }),
     initEngineDefaultUI: () => ({ destroy() {}, refreshSelection() {} }),
     initProjectTabsUI: () => ({ refresh() {}, destroy() {} }),
-    DEFUDDLE_AVAILABLE: true, storage: options.storage || storage, ...pages, parseURLs, filenameFor, FILE_LIMIT, urlListWarning, makeStoredZIP, corpusURLList, excludedURLList, makeMetadataWorkbook: options.makeMetadataWorkbook || makeMetadataWorkbook, createExportLayout, originalTextFilename, extractionMetadata, fileWarnings, readPDFFile, formatByMIME, readImportedDocument,
+    DEFUDDLE_AVAILABLE: true, storage: options.storage || storage, ...pages, parseURLs, filenameFor, FILE_LIMIT, urlListWarning, fileWarnings, readPDFFile, formatByMIME, readImportedDocument,
     extractionContentType: (bytes, type) => type,
     extractDownloadedDocument: optionsExtractor,
     extractCapturedDocument: (bytes, type, captureOptions) => formatByMIME(type) ? optionsExtractor(bytes, type, captureOptions) : extracted('Captured corpus text'),

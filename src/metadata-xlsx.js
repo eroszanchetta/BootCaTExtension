@@ -1,13 +1,11 @@
-import { LANGUAGE_REPORT_COLUMNS, languageReportRows } from './language-report.js';
-import { parseURLs } from './core.js';
+import { LANGUAGE_REPORT_COLUMNS } from './language-report.js';
 import { makeStoredZIP } from './zip-blob.js';
-import { createExportLayout } from './export-layout.js';
-import { languageName } from './language-detection.js';
+import { prepareCorpusReport } from './corpus-report.js';
+export { corpusMetadataRows, corpusURLList, excludedURLList } from './corpus-report.js';
 
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const PACKAGE = 'http://schemas.openxmlformats.org/package/2006/relationships';
-const fileOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'variant' });
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const escapeXML = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 function textXML(value) {
@@ -18,34 +16,13 @@ function textXML(value) {
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udfff]/gu,
       value => `_x${value.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()}_`)).replace(/\r/g, '&#13;');
 }
-function detectedLanguage(check) {
-  if (!check || check.outcome === 'disabled') return 'Not checked';
-  if (check.outcome === 'uncertain' || check.uncertain || !check.detected) return 'Uncertain';
-  return languageName(check.detected);
-}
-export function corpusMetadataRows(entries) {
-  return createExportLayout(entries).entries.filter(entry => entry.doc?.extraction.status === 'ok' && entry.doc.extraction.included)
-    .map(({ doc, url }) => ({ filename: doc.textFilename.replace(/^corpus\//, ''), url,
-      characters: Number.isSafeInteger(doc.extraction.characters) && doc.extraction.characters >= 0 ? doc.extraction.characters : null,
-      language: detectedLanguage(doc.extraction.languageCheck) }))
-    .sort((a, b) => fileOrder.compare(a.filename, b.filename));
-}
-
-export function corpusURLList(entries) {
-  const rows = corpusMetadataRows(entries);
-  return rows.map(row => row.url).join('\n') + (rows.length ? '\n' : '');
-}
-
-export function excludedURLList(entries, inputURLs = '') {
-  const included = new Set(parseURLs(corpusURLList(entries)).urls);
-  const candidates = parseURLs([inputURLs, ...entries.map(entry => entry.url)].join('\n')).urls;
-  const excluded = candidates.filter(url => !included.has(url));
-  return excluded.join('\n') + (excluded.length ? '\n' : '');
-}
-
 // The original corpus table and a fixed language-audit table share one workbook. All strings are literal cells, never formulas.
 export async function makeMetadataWorkbook(entries, { signal, timestamp = new Date() } = {}) {
-  const rows = corpusMetadataRows(entries), languageRows = languageReportRows(createExportLayout(entries).entries);
+  return makeReportWorkbook(prepareCorpusReport(entries), { signal, timestamp });
+}
+
+// XLSX serialization consumes prepared tables, without selecting documents or paths.
+export async function makeReportWorkbook({ corpusRows: rows, languageRows }, { signal, timestamp = new Date() } = {}) {
   if (languageRows.length > 1048575) throw new Error('Language report exceeds Excel’s worksheet row limit. Export a smaller project.');
   if (rows.length > 1048575) throw new Error('Excel supports at most 1,048,575 document rows per worksheet. Export a smaller selection.');
   const sheet = [], links = [], relationships = [];

@@ -40,7 +40,7 @@ test('export guidance covers processing, partial success, navigation, inclusion 
 test('failed export keeps the ready prompt and never announces a successful download', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
-    const app = await workspace('guidance-error', { makeMetadataWorkbook: async () => { throw new Error('ZIP failed'); } });
+    const app = await workspace('guidance-error', { buildCorpusExport: async () => { throw new Error('ZIP failed'); } });
     await app.input('urls', 'https://example.org/good'); await app.click('start'); await app.click('export');
     assert.equal(app.get('export-guidance').hidden, false); assert.equal(app.get('go-to-export').hidden, false);
     assert.equal(app.get('export-guidance-issues').hidden, true);

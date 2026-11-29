@@ -146,6 +146,4 @@ export function initProjectUI({ onReset, onRename, onSaveProject = async () => {
   }
   return { ready, setLanguage, refreshControls: controls, showChooser, isSaving: () => saving > 0, snapshot: () => project ? { ...project, name: name.value.trim() || 'Untitled project' } : null };
 }
-export function projectFilename(name) {
-  return (name.normalize('NFKC').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[. ]+$/g, '').trim().slice(0, 80) || 'bootcat-corpus');
-}
+export { projectFilename } from './project-filename.js';

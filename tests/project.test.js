@@ -9,6 +9,11 @@ import { parseURLs } from '../src/core.js';
 import { uniqueResults } from '../src/collection.js';
 import { projectFilename } from '../src/project-ui.js';
 
+// Legacy dialog harness; export tests use the public controller directly.
+async function projectUISource() {
+  return (await readFile(new URL('../src/project-ui.js', import.meta.url), 'utf8'))
+    .replace(/^import .*;\n/gm, '').replace(/^export \{.*\} from .*;\n/gm, '').replace(/^export /gm, '');
+}
 class Element {
   constructor() { this.value = ''; this.textContent = ''; this.handlers = {}; this.children = []; }
   showModal() { this.open = true; }
@@ -62,7 +67,7 @@ test('project dialog cancels without clearing, requires a name, and submits name
       runtime: { sendMessage: async message => { requests.push(message); if (message.type === 'rename-project') Object.assign(project, { name: message.name, language: message.language }); return { ok: true, project }; } }
     })
   });
-  const source = (await readFile(new URL('../src/project-ui.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const source = await projectUISource();
   vm.runInContext(source + '\nglobalThis.ui = initProjectUI({ onReset, onRename });', context);
   await vm.runInContext('ui.ready', context);
   assert.equal(get('project-name').value, 'Initial project');
@@ -99,7 +104,7 @@ test('project names produce safe archive filenames while retaining Unicode', () 
 });
 
 test('first-use dialog names the existing project without clearing it; confirmed names do not prompt', async () => {
-  const source = (await readFile(new URL('../src/project-ui.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const source = await projectUISource();
   for (const confirmed of [false, true]) {
     const get = fixture(), requests = [];
     const context = vm.createContext({ setProjectSectionState() {}, fillLanguageSelect: (select, { value }) => { select.value = value; }, validateLanguage, document: { getElementById: get }, getExtensionAPI: () => ({
@@ -118,7 +123,7 @@ test('first-use dialog names the existing project without clearing it; confirmed
 });
 
 test('startup chooser returns after cancelled creation and still has no placeholder project', async () => {
-  const source = (await readFile(new URL('../src/project-ui.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const source = await projectUISource();
   const get = fixture(), requests = []; let resets = 0;
   const context = vm.createContext({
     document: { getElementById: get }, validateLanguage,
@@ -146,7 +151,7 @@ test('startup chooser returns after cancelled creation and still has no placehol
 });
 
 test('close project requires confirmation, reports failures without clearing and reacts to removal in another window', async () => {
-  const source = (await readFile(new URL('../src/project-ui.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const source = await projectUISource();
   const get = fixture(), requests = []; let notify, approved = false, fail = true, resets = 0;
   const context = vm.createContext({
     document: { getElementById: get }, validateLanguage, setProjectSectionState() {},
@@ -171,7 +176,7 @@ test('close project requires confirmation, reports failures without clearing and
 });
 
 test('every inactive workspace offers creation and closes only its own tab, with retry after failure', async () => {
-  const source = (await readFile(new URL('../src/project-ui.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const source = await projectUISource();
   for (const promptForProject of [false, undefined]) {
     const get = fixture(), removed = []; let fail = true;
     const context = vm.createContext({ document: { getElementById: get }, validateLanguage, setProjectSectionState() {},
