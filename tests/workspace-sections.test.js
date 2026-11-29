@@ -5,7 +5,7 @@ import { initWorkspaceSections, openWorkspaceSection, setProjectSectionState } f
 test('workspace sections collapse on initialization; navigation and download actions reveal only their target', () => {
   const ids = ['project-section', 'seeds-section', 'search-section', 'urls-section', 'review-section'];
   const panels = new Map(ids.map(id => [id, { open: true }]));
-  const links = ids.map(id => ({ getAttribute: () => '#' + id, addEventListener(type, handler) { this.click = handler; } }));
+  const links = ids.map(id => ({ getAttribute: () => '#' + id, addEventListener(type, handler) { this.click = handler; }, removeEventListener(type, handler) { if (this.click === handler) delete this.click; } }));
   const options = { open: true };
   const scrolled = [];
   const previous = globalThis.document;

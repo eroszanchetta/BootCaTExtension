@@ -1,34 +1,17 @@
-import { pendingReviewCriteria } from './document-assessment.js';
 export { preserveRecoveryInclusion } from './document-assessment.js';
 import { openWorkspaceSection } from './workspace-sections.js';
+import { createUIEffects, createHighlights, revealTarget } from './ui-effects.js';
 
-export function recoveryOutcome(entry, format) {
-  const extraction = entry.doc?.extraction;
-  if (extraction?.status !== 'ok') {
-    return { tone: 'warning', message: 'File imported · text still unavailable' };
-  }
-  const issues = pendingReviewCriteria(extraction).map(criterion => criterion.id);
-  if (issues.includes('language')) return { tone: 'warning', message: 'File imported · language review needed' };
-  if (issues.includes('length')) return { tone: 'warning', message: 'File imported · length review needed' };
-  return { tone: 'success', message: 'Download recovered' };
-}
+// Keep the public recovery API used by existing callers.
+export { importedFileOutcome as recoveryOutcome } from './operation-feedback.js';
 
 export function initRecoveryFeedback({ getRow, isBlocked }) {
   const showButton = document.getElementById('show-imported-document');
-  const highlights = new Map(), timers = new Set();
+  const effects = createUIEffects();
+  const highlights = createHighlights({ getTarget: getRow, classes: ['recovery-success', 'recovery-attention'], effects,
+    durationProperty: '--recovery-highlight-duration', restart: true });
   let latest = null, pending = null, destroyed = false, revision = 0;
-  function later(fn, delay) {
-    const id = setTimeout(() => { timers.delete(id); if (!destroyed) fn(); }, delay); timers.add(id);
-  }
-  function apply(row, url) {
-    const value = highlights.get(url), remaining = (value?.expires || 0) - Date.now();
-    if (!row || remaining <= 0) return;
-    row.classList.remove('recovery-success', 'recovery-attention');
-    // Restart a repeated reveal and discard the previous outcome's color.
-    void row.offsetWidth;
-    row.style.setProperty('--recovery-highlight-duration', `${remaining}ms`);
-    row.classList.add(value.tone === 'success' ? 'recovery-success' : 'recovery-attention');
-  }
+  const apply = (row, url) => highlights.apply(row, url);
   function flush() {
     if (destroyed || !pending || isBlocked()) return;
     const item = pending, token = ++revision;
@@ -44,26 +27,16 @@ export function initRecoveryFeedback({ getRow, isBlocked }) {
       const target = getRow(item.url);
       if (!target || target.isConnected === false) return;
       pending = null;
-      target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-      const offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-      const top = target.getBoundingClientRect().top;
-      if (top < offset) window.scrollBy({ top: top - offset, behavior: 'instant' });
+      revealTarget(target, { scroll: { block: 'center', inline: 'nearest', behavior: 'instant' }, belowHeader: true });
       for (const url of new Set(item.urls || [item.url])) {
-        const current = getRow(url); if (!current) continue;
-        const highlight = { tone: item.tone, expires: Date.now() + 2000 };
-        highlights.set(url, highlight); apply(current, url);
-        later(() => {
-          if (highlights.get(url) !== highlight) return;
-          highlights.delete(url);
-          getRow(url)?.classList.remove('recovery-success', 'recovery-attention');
-        }, 2000);
+        if (getRow(url)) highlights.show(url, item.tone === 'success' ? 'recovery-success' : 'recovery-attention');
       }
     };
-    requestAnimationFrame(() => requestAnimationFrame(reveal));
+    effects.afterLayout(reveal);
   }
-  function show(item) { latest = item; pending = item; showButton.hidden = false; showButton.textContent = item.urls?.length > 1 ? 'Show documents' : 'Show document'; flush(); }
-  showButton.addEventListener('click', () => { if (latest) { pending = latest; flush(); } });
-  document.addEventListener('close', flush, true);
-  return { show, apply, flush, forget(url) { highlights.delete(url); if (latest?.url === url) { latest = pending = null; revision++; showButton.hidden = true; } }, begin() { latest = pending = null; revision++; showButton.hidden = true; },
-    destroy() { destroyed = true; revision++; for (const id of timers) clearTimeout(id); timers.clear(); for (const url of highlights.keys()) getRow(url)?.classList.remove('recovery-success', 'recovery-attention'); highlights.clear(); document.removeEventListener('close', flush, true); } };
+  function show(item) { if (destroyed) return; latest = item; pending = item; showButton.hidden = false; showButton.textContent = item.urls?.length > 1 ? 'Show documents' : 'Show document'; flush(); }
+  effects.listen(showButton, 'click', () => { if (latest) { pending = latest; flush(); } });
+  effects.listen(document, 'close', flush, true);
+  return { show, apply, flush, forget(url) { highlights.forget(url); if (latest?.url === url) { latest = pending = null; revision++; showButton.hidden = true; } }, begin() { latest = pending = null; revision++; showButton.hidden = true; },
+    destroy() { destroyed = true; revision++; latest = pending = null; effects.destroy(); highlights.destroy(); showButton.hidden = true; } };
 }

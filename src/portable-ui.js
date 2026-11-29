@@ -1,3 +1,4 @@
+import { dialogDecision } from './dialog-session.js';
 import { projectFingerprint } from './project-save-state.js';
 import { snapshotStoredProject } from './project-store.js';
 import { prepareDownloadBlob } from './download-blob.js';
@@ -95,13 +96,10 @@ export function initPortableUI({ getProject, isBusy, isDirty, flush, exclusive, 
       catch (error) { note.textContent = error.message; }
       finally { saveButton.disabled = proceed.disabled = false; }
     };
-    saveButton.addEventListener('click', saveFirst); dialog.returnValue = 'cancel';
-    return new Promise((resolve, reject) => {
-      const closed = () => { saveButton.removeEventListener('click', saveFirst); resolve(dialog.returnValue === 'confirm'); };
-      dialog.addEventListener('close', closed, { once: true });
-      try { dialog.showModal(); dialog.querySelector('button[value=cancel]').focus(); } catch (error) { dialog.removeEventListener('close', closed); saveButton.removeEventListener('click', saveFirst); reject(error); }
-    });
+    saveButton.addEventListener('click', saveFirst);
+    return dialogDecision(dialog, { focus: dialog.querySelector('button[value=cancel]'), cleanup: () => saveButton.removeEventListener('click', saveFirst) });
   }
+
   function choose() {
     if (busy) return;
     choosingId = identity(); picker.value = ''; picker.click();

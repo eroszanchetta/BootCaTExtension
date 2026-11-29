@@ -1,3 +1,4 @@
+import { createUIEffects } from './ui-effects.js';
 import { DOWNLOAD_FEEDBACK_KEY, downloadSummary, feedbackAppearance } from './download-feedback.js';
 import { getExtensionAPI } from './extension-api.js';
 export function initDownloadFeedbackUI({ getProjectId, getCorpusState = () => null, onExport }) {
@@ -6,6 +7,7 @@ export function initDownloadFeedbackUI({ getProjectId, getCorpusState = () => nu
   const details = el('download-run-details');
   const link = el('download-feedback-link');
   const receipt = el('download-completion-summary'), dismiss = el('dismiss-download-feedback');
+  const effects = createUIEffects();
   let current = null, destroyed = false, changed = false;
   function render(value) {
     if (destroyed) return;
@@ -28,26 +30,29 @@ export function initDownloadFeedbackUI({ getProjectId, getCorpusState = () => nu
     details.hidden = receipt.hidden;
     receipt.textContent = receipt.hidden ? '' : 'Original download: ' + downloadSummary({ ...current, remainingIssues: undefined });
   }
-  link.addEventListener('click', event => {
+  effects.listen(link, 'click', event => {
     if (link.getAttribute('href') === '#project-section' && onExport) { event.preventDefault(); onExport(); }
   });
-  dismiss.addEventListener('click', async () => {
+  effects.listen(dismiss, 'click', async () => {
     if (!current || current.state === 'running') return;
     const runId = current.runId;
     dismiss.disabled = true;
     try {
       const reply = await ext.runtime.sendMessage({ type: 'download-feedback-dismiss', projectId: getProjectId(), runId });
       if (!reply?.ok) throw new Error(reply?.error || 'Could not dismiss feedback.');
-      if (current?.runId === runId) {
+      if (!destroyed && current?.runId === runId) {
         render(reply.feedback);
         document.querySelector('nav a[href="#review-section"]')?.focus({ preventScroll: true });
       }
-    } catch (error) { summary.textContent = error.message; }
-    finally { dismiss.disabled = false; }
+    } catch (error) { if (!destroyed) summary.textContent = error.message; }
+    finally { if (!destroyed) dismiss.disabled = false; }
   });
-  ext.storage.onChanged.addListener((changes, area) => {
+  const storageChanged = (changes, area) => {
+    if (destroyed) return;
     if (area === 'local' && changes[DOWNLOAD_FEEDBACK_KEY]) { changed = true; render(changes[DOWNLOAD_FEEDBACK_KEY].newValue); }
-  });
+  };
+  ext.storage.onChanged.addListener(storageChanged);
+  effects.own(() => ext.storage.onChanged.removeListener?.(storageChanged));
   ext.runtime.sendMessage({ type: 'get-download-feedback' }).then(reply => { if (!changed && reply?.ok) render(reply.feedback); }).catch(() => {});
-  return { refresh() { render(current); }, destroy() { render(null); destroyed = true; } };
+  return { refresh() { render(current); }, destroy() { render(null); destroyed = true; effects.destroy(); dismiss.disabled = false; } };
 }
