@@ -55,6 +55,8 @@ Acceptance: M1 export paths/content/report semantics are unchanged, large-file s
 
 ## M6 — UI feedback and interaction consistency
 
+Implementation and manual checklist: [UI-INTERACTIONS.md](UI-INTERACTIONS.md). M5 is merged in PR #86; M6 readiness is determined by checks on its unmerged PR.
+
 Inventory each interaction's trigger, tone, text, highlight target/duration, scroll destination, focus, deferral, dismissal and lifecycle cleanup. Share small reveal/highlight utilities and consistent operation-outcome presentation. Preserve deliberate differences: Go to export focuses its control; recovery reveals rows without taking focus; modal editors defer automatic navigation. Keep highlight behavior for reduced motion.
 
 Standardize dialog close/save/cancel/focus restoration and cleanup conventions. Do not combine all feedback into one generic banner: persistent download receipts, operation feedback and transient highlights have different lifetimes.
@@ -81,7 +83,7 @@ Acceptance: checks pass, state ownership and extension contracts are documented,
 | Navigation, highlights, dialogs and focus | workspace-sections/review-ui tests; Chromium/Firefox popup/workspace browser checks; expand in M6 |
 | Portable exchange, ZIP64 and real large-file download | four isolated portable browser scenarios; portable-project and zip-blob tests |
 
-Run `npm test`, `npm run package`, `node scripts/verify-release-package.mjs`, `npm run lint:firefox`, `npm run test:popup`, `npm run test:browser`, and `npm run test:portable`. Use Node 24 and the pinned Playwright environment in CI. Do not call source-level checks an installed-store upgrade test or an accuracy evaluation of language detection.
+Run `npm test`, `npm run package`, `node scripts/verify-release-package.mjs`, `npm run lint:firefox`, `npm run test:popup`, `npm run test:browser`, and `npm run test:portable`, and `npm run test:interactions`. Use Node 24 and the pinned Playwright environment in CI. Do not call source-level checks an installed-store upgrade test or an accuracy evaluation of language detection.
 
 List isolated portable scenarios with `npm run test:portable -- --list`. Run one with `npm run test:portable -- firefox-project-download`; omit names to run all four. Each scenario starts with a fresh browser context and imported project, so a previous scenario's data is never required.
 

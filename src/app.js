@@ -1,3 +1,5 @@
+import { presentOperationFeedback, recoveredTextOutcome } from './operation-feedback.js';
+import { initExportReveal } from './export-reveal.js';
 import { hasDocumentWarning, needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage } from './document-assessment.js';
 import { hasLengthWarning } from './document-criteria/length.js';
 import { createManualIndicator, updateManualIndicator } from './manual-intervention.js';
@@ -26,7 +28,7 @@ import { initSearchUI, readCollections } from './search-ui.js';
 import { initSeedsUI } from './seeds-ui.js';
 import { initProjectTabsUI } from './project-tabs-ui.js';
 
-initWorkspaceSections();
+const workspaceSections = initWorkspaceSections();
 const ext = getExtensionAPI(), VERSION = initVersionBadge();
 const ui = Object.fromEntries(['urls', 'start', 'stop', 'export', 'status', 'progress', 'results', 'problem-results', 'attention-section', 'attention-count', 'project-language', 'recheck-language', 'language-status', 'corpus-status', 'urls-warning', 'saved-status', 'engine', 'import-document-picker', 'document-import-status', 'export-status'].map(id => [id, document.getElementById(id)]));
 let currentSettings = DEFAULT_SETTINGS;
@@ -38,7 +40,7 @@ function updateLimitHints() {
 let portableBusy = false, portableUI;
 let ready = false, running = false, downloading = false, importing = false, stopping = false, resetting = false, controller = null;
 let projectId, state, entries = [], searchUI, seedsUI, projectTabsUI, previewURL = null, previewFilename = null, textReview;
-let corpusExportUI, exportHighlightTimer;
+let corpusExportUI;
 const isCorpusExportSaved = () => !!corpusExportUI?.isSaved();
 let writes = Promise.resolve(), pendingWrites = 0, writeError = null, capturesPending = false, refreshing = false;
 let pickingDocument = false, documentImportTarget = null, documentImportStatus = { url: null, message: '' };
@@ -60,7 +62,7 @@ const projectUI = initProjectUI({
   getBusy: () => portableBusy || running || isBatchActive() || importing || hasDocumentWork() || remoteActivity.exclusive,
   confirmReplacement: options => portableUI.confirmReplacement(options),
   onReset: () => {
-    resetting = true; ready = false; stopping = true; clearTimeout(activityTimer); controller?.abort(); for (const active of operationControllers) active.abort(); seedsUI?.destroy(); searchUI?.destroy(); projectTabsUI?.destroy(); engineDefaultUI?.destroy(); downloadFeedbackUI?.destroy(); recoveryFeedback?.destroy(); removeFileDropGuard?.(); documentImportMessages.clear(); pendingResolutions.clear(); running = downloading = importing = false; updateControls();
+    resetting = true; ready = false; stopping = true; clearTimeout(activityTimer); controller?.abort(); for (const active of operationControllers) active.abort(); seedsUI?.destroy(); searchUI?.destroy(); projectTabsUI?.destroy(); engineDefaultUI?.destroy(); downloadFeedbackUI?.destroy(); recoveryFeedback?.destroy(); exportReveal.destroy(); workspaceSections?.destroy(); removeFileDropGuard?.(); documentImportMessages.clear(); pendingResolutions.clear(); running = downloading = importing = false; updateControls();
     invalidateArchive(); ui.urls.value = ''; clearPreview();
     document.getElementById('project-name').value = '';
     entries = []; state = null; documentImportTarget = null; ui['import-document-picker'].value = '';
@@ -73,7 +75,8 @@ textReview = initTextReview({ root: document, confirm: confirmAction, run: (task
   onSaved: (entry, { recovered = false } = {}) => {
     remember(entry, { keepPreview: true });
     if (recovered && needsAttention(entry)) {
-      documentImportMessage(entry.url, hasLengthWarning(entry.doc.extraction) ? 'Text saved · length review needed' : 'Text saved · language review needed', 'warning');
+      const outcome = recoveredTextOutcome(entry.doc.extraction);
+      documentImportMessage(entry.url, outcome.message, outcome.tone);
       recoveryFeedback?.show({url:entry.url,tone:'warning'});
     }
   },
@@ -188,16 +191,10 @@ function renderExportGuidance() {
   document.getElementById('export-guidance-issues').hidden = isCorpusExportSaved() || !entries.some(needsAttention);
   document.getElementById('go-to-export').hidden = isCorpusExportSaved();
 }
-function goToExport() {
-  if (document.getElementById('export-guidance').hidden || ui.export.disabled) return;
-  openWorkspaceSection('project-section');
-  ui.export.scrollIntoView({ block: 'center' });
-  ui.export.focus({ preventScroll: true });
-  const area = document.getElementById('export-focus-area');
-  area.classList.toggle('export-highlight', true);
-  clearTimeout(exportHighlightTimer);
-  exportHighlightTimer = setTimeout(() => area.classList.toggle('export-highlight', false), 2000);
-}
+const exportReveal = initExportReveal({ root: document,
+  canReveal: () => !resetting && !document.getElementById('export-guidance').hidden && !ui.export.disabled,
+  openSection: openWorkspaceSection });
+function goToExport() { exportReveal.show(); }
 document.getElementById('go-to-export').addEventListener('click', event => { event.preventDefault(); goToExport(); });
 
 function completionMessage(stopped) {
@@ -296,7 +293,7 @@ function renderRow(entry) {
   if (importDocument || documentImportMessages.has(url)) {
     importFeedback = document.createElement('p'); importFeedback.className = 'hint document-import-feedback';
     const message = documentImportMessages.get(url);
-    importFeedback.textContent = message?.message || ''; importFeedback.setAttribute('data-state', message?.tone || 'hint');
+    presentOperationFeedback(importFeedback, message || { message: '', tone: 'hint' });
     source.append(importFeedback);
   }
   const trash = document.createElement('button'); trash.type = 'button'; trash.className = 'delete-button'; trash.title = 'Delete page'; trash.setAttribute('aria-label', `Delete ${doc?.extraction.title || url}`);
@@ -332,15 +329,14 @@ function renderRow(entry) {
 }
 function documentImportMessage(url, message, tone = 'hint') {
   documentImportStatus = { url, message, tone }; documentImportMessages.set(url, documentImportStatus);
-  const banner = document.getElementById('document-import-feedback'); banner.hidden = false; banner.setAttribute('data-state', tone);
-  ui['document-import-status'].textContent = message;
+  const banner = document.getElementById('document-import-feedback'); banner.hidden = false; presentOperationFeedback(banner, documentImportStatus, ui['document-import-status']);
   const control = controls.get(url);
   if (control && !control.importFeedback) {
     const hint = document.createElement('p'); hint.className = 'hint document-import-feedback';
     rows.get(url)?.children[1]?.append(hint); control.importFeedback = hint;
   }
   const feedback = control?.importFeedback;
-  if (feedback) { feedback.textContent = message; feedback.setAttribute('data-state', tone); }
+  if (feedback) presentOperationFeedback(feedback, documentImportStatus);
 }
 ui['import-document-picker'].addEventListener('cancel', () => {
   pickingDocument = false; recoveryFeedback?.begin();

@@ -1,9 +1,9 @@
-import { hasLengthWarning } from './document-criteria/length.js';
+import { recoveredTextOutcome } from './operation-feedback.js';
 import { languageCheckForEditedText } from './document-criteria/language.js';
 import { documentReviewMessages } from './document-assessment.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import * as storage from './project-store.js';
-import { checkLanguage, hasLanguageWarning } from './language-detection.js';
+import { checkLanguage } from './language-detection.js';
 import { fileWarnings } from './pdf-recovery.js';
 
 export const EDIT_TEXT_LIMIT = DEFAULT_SETTINGS.editCharacters;
@@ -124,7 +124,7 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
       if (request === generation) status.textContent = `Text not saved: ${error.message}`;
     } finally { if (request === generation) { saving = false; controls(); } }
   });
-  function metadataView(recovered = false) { metadata(); status.textContent = recovered ? (hasLengthWarning(current.entry.doc.extraction) ? 'Text saved · length review needed' : hasLanguageWarning(current.entry.doc.extraction) ? 'Text saved · language review needed' : 'Text recovered') : 'Text saved in this project. Save corpus to download the updated corpus.'; }
+  function metadataView(recovered = false) { metadata(); status.textContent = recovered ? recoveredTextOutcome(current.entry.doc.extraction).message : 'Text saved in this project. Save corpus to download the updated corpus.'; }
   close.addEventListener('click', requestClose);
   dialog.addEventListener('cancel', event => { event.preventDefault(); requestClose(); });
   dialog.addEventListener('close', () => { if (opened) clear(); });

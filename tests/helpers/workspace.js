@@ -1,3 +1,5 @@
+import { presentOperationFeedback, recoveredTextOutcome } from '../../src/operation-feedback.js';
+import { initExportReveal } from '../../src/export-reveal.js';
 import { initCorpusExportUI } from '../../src/corpus-export-ui.js';
 import { needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage } from '../../src/document-assessment.js';
 import { hasDocumentWarning, hasLengthWarning, lengthMessage } from '../../src/corpus-options.js';
@@ -47,7 +49,7 @@ export async function workspace(projectId, options = {}) {
   const createManualIndicatorForTest = entry => { const node = new Element(); updateManualIndicator(node,entry); return node; };
   const optionsExtractor = options.extractor || (async () => extracted('Downloaded corpus text'));
   const context = vm.createContext({
-    needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage, hasDocumentWarning, hasLengthWarning, lengthMessage, createManualIndicator: entry => createManualIndicatorForTest(entry), updateManualIndicator, DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit,
+    presentOperationFeedback, recoveredTextOutcome, initExportReveal, needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage, hasDocumentWarning, hasLengthWarning, lengthMessage, createManualIndicator: entry => createManualIndicatorForTest(entry), updateManualIndicator, DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit,
     console, navigator: options.navigator || {}, Blob, URL: { createObjectURL: value => { archive = value; downloads++; return 'blob:test'; }, revokeObjectURL() {} },
     AbortController, TextEncoder, Date, crypto, queueMicrotask, initCorpusExportUI: config => initCorpusExportUI({ ...config, ...(options.buildCorpusExport ? { build: options.buildCorpusExport } : {}) }), initTextReview, createProjectWork, createExtractionQueue,
     setTimeout: (fn, delay) => { if (delay < 1000) { queueMicrotask(fn); return 0; } return setTimeout(fn, delay); }, clearTimeout,

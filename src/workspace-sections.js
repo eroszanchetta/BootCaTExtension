@@ -1,3 +1,10 @@
+import { createUIEffects, revealTarget } from './ui-effects.js';
+
+const controllers = new WeakMap();
+function effectsFor(root) {
+  if (!controllers.has(root)) controllers.set(root, createUIEffects());
+  return controllers.get(root);
+}
 const sectionIds = ['project-section', 'seeds-section', 'search-section', 'urls-section', 'review-section'];
 export function openWorkspaceSection(id, { scroll = false } = {}) {
   const section = document.getElementById(id);
@@ -8,17 +15,20 @@ export function openWorkspaceSection(id, { scroll = false } = {}) {
       // Let disclosure layout and the sticky menu's ResizeObserver settle first.
       // Automatic collection navigation must not be interrupted by another
       // smooth scroll when closed tabs restore focus to the workspace.
-      const reveal = () => { if (panel.open && section.isConnected !== false) section.scrollIntoView({ block: 'start', behavior: 'instant' }); };
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(reveal));
-      else reveal();
+      effectsFor(document).afterLayout(() => { if (panel.open) revealTarget(section); });
     }
   }
 }
 export function initWorkspaceSections() {
+  controllers.get(document)?.destroy();
+  const root = document, effects = createUIEffects(); controllers.set(root, effects);
   // The icon menu can wrap; keep anchored sections below its actual height.
   if (typeof ResizeObserver === 'function') {
     const bar = document.querySelector('.workspace-header') || document.querySelector('.topbar');
-    if (bar) new ResizeObserver(() => document.documentElement.style.setProperty('--workspace-nav-offset', `${Math.ceil(bar.getBoundingClientRect().height) + 16}px`)).observe(bar);
+    if (bar) {
+      const observer = new ResizeObserver(() => root.documentElement.style.setProperty('--workspace-nav-offset', `${Math.ceil(bar.getBoundingClientRect().height) + 16}px`));
+      observer.observe(bar); effects.own(() => observer.disconnect());
+    }
   }
   for (const id of sectionIds) {
     const panel = document.getElementById(id)?.querySelector('details.workspace-panel');
@@ -26,8 +36,9 @@ export function initWorkspaceSections() {
   }
   for (const panel of document.querySelectorAll('details[data-default-collapsed]')) panel.open = false;
   for (const link of document.querySelectorAll('a[href^="#"]')) {
-    link.addEventListener('click', () => openWorkspaceSection(link.getAttribute('href').slice(1)));
+    effects.listen(link, 'click', () => openWorkspaceSection(link.getAttribute('href').slice(1)));
   }
+  return { destroy() { effects.destroy(); if (controllers.get(root) === effects) controllers.delete(root); } };
 }
 
 export function setProjectSectionState(active) {
@@ -37,7 +48,5 @@ export function setProjectSectionState(active) {
 
 export function scrollWorkspaceTarget(id) {
   const target = document.getElementById(id);
-  const reveal = () => { if (target && target.isConnected !== false) target.scrollIntoView({block:'start',behavior:'instant'}); };
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(reveal));
-  else reveal();
+  effectsFor(document).afterLayout(() => revealTarget(target));
 }
