@@ -1,7 +1,9 @@
+// @ts-check
 import { createExportLayout, originalTextFilename } from '../export-layout.js';
 import { isIncludedDocument } from '../corpus-selection.js';
 import { prepareCorpusReport, corpusURLList, excludedURLList } from '../corpus-report.js';
 
+/** @param {string} name @param {() => Promise<Blob|null>} read @param {string} missingMessage */
 function lazyFile(name, read, missingMessage) {
   return { name, async read() {
     const blob = await read();
@@ -12,6 +14,9 @@ function lazyFile(name, read, missingMessage) {
 
 // Metadata is snapshotted, but file bodies remain lazy Blob references. Readers
 // are bound to a project by the caller; no IndexedDB or DOM knowledge lives here.
+/** @param {import('../contracts.js').CorpusExportInput} input
+ * @param {import('../contracts.js').CorpusReaders} readers
+ * @returns {import('../contracts.js').CorpusExportView} */
 export function prepareCorpusExportView({ workspace, project, collections, version, exportedAt }, readers) {
   const source = structuredClone({ entries: workspace.entries, draft: workspace.draft, batch: workspace.batch, project, collections });
   const layout = createExportLayout(source.entries);

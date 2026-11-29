@@ -1,3 +1,4 @@
+// @ts-check
 import { DOCX_MIME, zipDirectory, readEntry } from '../docx.js';
 
 export const mimeType = type => type.split(';')[0].trim().toLowerCase();
@@ -17,6 +18,7 @@ function sniffDownloadedDOCX(bytes, mime) {
 
 // Ordered response detection preserves PDF signature precedence, then declared
 // PDF/DOCX and generic-MIME DOCX sniffing, before MIME-only HTML/plain text.
+/** @type {import('../contracts.js').DocumentFormat[]} */
 export const RESPONSE_FORMATS = [
   { id: 'pdf', label: 'PDF', mime: 'application/pdf', mimes: ['application/pdf'], extensions: ['pdf'], family: 'binary', importable: true, searchable: true,
     matches: hasPDFSignature, matchesResponse: (bytes, mime) => hasPDFSignature(bytes) || mime === 'application/pdf' },
@@ -53,5 +55,6 @@ export const extractionContentType = (bytes, type) => {
   const format = responseFormat(bytes, type);
   return format?.family === 'binary' ? format.mime : type;
 };
+/** @type {Record<string, string>} */
 const retainedExtensions = { 'application/json': 'json', 'application/xml': 'xml', 'text/xml': 'xml' };
 export const extensionForMIME = type => responseFormatByMIME(type)?.extensions[0] || retainedExtensions[mimeType(type)] || 'bin';

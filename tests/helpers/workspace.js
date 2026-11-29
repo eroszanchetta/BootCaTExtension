@@ -1,3 +1,4 @@
+import { initWorkspace } from '../../src/workspace-controller.js';
 import { presentOperationFeedback, recoveredTextOutcome } from '../../src/operation-feedback.js';
 import { initExportReveal } from '../../src/export-reveal.js';
 import { initCorpusExportUI } from '../../src/corpus-export-ui.js';
@@ -10,8 +11,6 @@ import { DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit } from '../../s
 import { createProjectWork, createExtractionQueue } from '../../src/project-work.js';
 import { initTextReview } from '../../src/text-review.js';
 import { checkLanguage, hasLanguageWarning, languageMessage } from '../../src/language-detection.js';
-import vm from 'node:vm';
-import { readFile } from 'node:fs/promises';
 import * as storage from '../../src/project-store.js';
 import * as pages from '../../src/page-store.js';
 import { parseURLs, filenameFor, FILE_LIMIT, urlListWarning } from '../../src/core.js';
@@ -48,7 +47,7 @@ export async function workspace(projectId, options = {}) {
   const local = options.local || { [SETTINGS_KEY]: { version: 1, revision: 0, values: options.settings || {} } };
   const createManualIndicatorForTest = entry => { const node = new Element(); updateManualIndicator(node,entry); return node; };
   const optionsExtractor = options.extractor || (async () => extracted('Downloaded corpus text'));
-  const context = vm.createContext({
+  const bindings = {
     presentOperationFeedback, recoveredTextOutcome, initExportReveal, needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage, hasDocumentWarning, hasLengthWarning, lengthMessage, createManualIndicator: entry => createManualIndicatorForTest(entry), updateManualIndicator, DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit,
     console, navigator: options.navigator || {}, Blob, URL: { createObjectURL: value => { archive = value; downloads++; return 'blob:test'; }, revokeObjectURL() {} },
     AbortController, TextEncoder, Date, crypto, queueMicrotask, initCorpusExportUI: config => initCorpusExportUI({ ...config, ...(options.buildCorpusExport ? { build: options.buildCorpusExport } : {}) }), initTextReview, createProjectWork, createExtractionQueue,
@@ -78,23 +77,19 @@ export async function workspace(projectId, options = {}) {
       if (options.fetch) return options.fetch(url, signal, limit);
       return { bytes: new TextEncoder().encode('source'), contentType: 'text/html', finalURL: url, status: 200 };
     }
-  });
-  let source = (await readFile(new URL('../../src/app.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
-  // Capture startup explicitly: app.js also registers review navigation after its
-  // startup IIFE, so the final script expression is no longer the ready promise.
-  const startup = '(async () => {\n  try {\n    await projectUI.ready;';
-  if (!source.includes(startup)) throw new Error('Workspace startup hook changed');
-  source = source.replace(startup, 'globalThis.workspaceStartup = ' + startup);
-  await vm.runInContext(source + '\nworkspaceStartup;', context);
-  await waitFor(() => vm.runInContext(projectId ? 'ready' : "document.getElementById('status').textContent.startsWith('No active project')", context));
-  await waitFor(() => !vm.runInContext('running || importing || documentJobs.size', context));
+  };
+  const app = initWorkspace({ root: bindings.document, view: bindings.window, browserNavigator: bindings.navigator,
+    urlAPI: bindings.URL, clock: bindings, services: bindings });
+  await app.ready;
+  await waitFor(() => projectId ? app.snapshot().ready : get('status').textContent.startsWith('No active project'));
+  await waitFor(() => { const state = app.snapshot(); return !state.running && !state.importing && !state.jobs; });
   return {
     local, get, fetched, reset: () => reset(), setConfirm: value => { confirm = value; }, archive: () => archive, downloads: () => downloads, filename: () => lastFilename,
-    state: () => vm.runInContext('({ entries, ready, running, downloading, importing, jobs: documentJobs.size, pendingWrites, state })', context),
-    async input(id, value) { get(id).value = value; await get(id).handlers.input?.(); await waitFor(() => !vm.runInContext('pendingWrites', context)); },
+    state: () => app.snapshot(),
+    async input(id, value) { get(id).value = value; await get(id).handlers.input?.(); await waitFor(() => !app.snapshot().pendingWrites); },
     click: id => get(id).handlers.click(),
     async focus() { await windowListeners.focus(); },
-    async notify(changes) { for (const listener of listeners) listener(changes, 'local'); await waitFor(() => !vm.runInContext('running || importing', context)); },
+    async notify(changes) { for (const listener of listeners) listener(changes, 'local'); await waitFor(() => !app.snapshot().running && !app.snapshot().importing); },
     beforeUnload: () => { let prevented = false; windowListeners.beforeunload({ preventDefault() { prevented = true; } }); return prevented; }
   };
 }

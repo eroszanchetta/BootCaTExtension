@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,10 +8,24 @@ import { makeZIP } from '../src/zip.js';
 
 // Explicit allowlist: never include profiles, node_modules, build output or Git data.
 export const SOURCE_ENTRIES = ['src', 'manifests', 'scripts', 'tests', 'docs',
-  'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'NOTICE'];
+  'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'NOTICE',
+  'eslint.config.js', '.prettierrc.json', 'tsconfig.contracts.json'];
+
+// Defence in depth also applies to exported sources without Git metadata.
+export const excludedSourcePath = name => name.split('/').some(part =>
+  /^(?:\.DS_Store|Thumbs\.db|desktop\.ini|\._.*|HANDOFF(?:[-.].*)?|AGENTS\.md|\.env(?:\..*)?|.*(?:~|\.sw[op]|\.bak))$/i.test(part));
 export async function sourceFiles(root = ROOT) {
   const files = [];
+  let tracked = null, repository = false;
+  try { await lstat(join(root, '.git')); repository = true; }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (repository) {
+    const result = await promisify(execFile)('git', ['-C', root, 'ls-files', '--cached', '-z'], { maxBuffer: 16 * 1024 * 1024 });
+    tracked = new Set(result.stdout.split('\0').filter(Boolean));
+  }
   async function add(name) {
+    if (excludedSourcePath(name)) return;
+    if (tracked && !tracked.has(name) && ![...tracked].some(path => path.startsWith(name + '/'))) return;
     const path = join(root, name);
     const info = await lstat(path);
     if (info.isSymbolicLink()) throw new Error(`Source archive cannot contain a symbolic link: ${name}`);

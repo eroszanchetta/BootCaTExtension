@@ -65,6 +65,8 @@ Acceptance: focused Playwright scenarios cover overlapping operations, open dial
 
 ## M7 — Finish controller cleanup and safeguards
 
+Implementation, ownership, remaining test limitations and manual checklist: [CONTROLLER-MAINTENANCE.md](CONTROLLER-MAINTENANCE.md). Extension recipes: [EXTENDING-BOOTCAT.md](EXTENDING-BOOTCAT.md). M6 is merged in PR #87; M7 readiness is determined by checks on its unmerged PR.
+
 Complete focused modules for document rendering, download orchestration, recovery and export, with explicit shared-state ownership. Preserve project/document locking and extraction-queue priority. Add formatting/linting with mechanical changes separate from functional refactors, then targeted type documentation/checking for stored records, assessment/extraction results, adapter data, messages and export inputs. No wholesale typing rewrite.
 
 Harden source packaging against accidental local handoff/OS files; retain clean-source release verification. Document how to add a criterion, engine, extractor and exporter.
@@ -83,7 +85,7 @@ Acceptance: checks pass, state ownership and extension contracts are documented,
 | Navigation, highlights, dialogs and focus | workspace-sections/review-ui tests; Chromium/Firefox popup/workspace browser checks; expand in M6 |
 | Portable exchange, ZIP64 and real large-file download | four isolated portable browser scenarios; portable-project and zip-blob tests |
 
-Run `npm test`, `npm run package`, `node scripts/verify-release-package.mjs`, `npm run lint:firefox`, `npm run test:popup`, `npm run test:browser`, and `npm run test:portable`, and `npm run test:interactions`. Use Node 24 and the pinned Playwright environment in CI. Do not call source-level checks an installed-store upgrade test or an accuracy evaluation of language detection.
+Run `npm run lint`, `npm run format:check`, `npm run check:types`, `npm test`, `npm run package`, `node scripts/verify-release-package.mjs`, `npm run verify:source`, `npm run lint:firefox`, `npm run test:popup`, `npm run test:browser`, `npm run test:portable`, and `npm run test:interactions`. Use Node 24 and the pinned Playwright environment in CI. Do not call source-level checks an installed-store upgrade test or an accuracy evaluation of language detection.
 
 List isolated portable scenarios with `npm run test:portable -- --list`. Run one with `npm run test:portable -- firefox-project-download`; omit names to run all four. Each scenario starts with a fresh browser context and imported project, so a previous scenario's data is never required.
 

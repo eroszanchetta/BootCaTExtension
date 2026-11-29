@@ -50,6 +50,8 @@ async function withBrowserPages(engines, url, run) {
     // Attempt every cleanup even if launching another browser or closing one fails.
     const closed = await Promise.allSettled(browsers.map(browser => browser.close()));
     const errors = closed.filter(result => result.status === 'rejected').map(result => result.reason);
+    // Preserve M1's explicit policy: failed browser cleanup must fail the scenario.
+    // eslint-disable-next-line no-unsafe-finally
     if (errors.length) throw new AggregateError(errors, 'Browser cleanup failed');
   }
 }
