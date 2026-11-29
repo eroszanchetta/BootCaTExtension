@@ -52,15 +52,21 @@ Authorized 28 November 2026: defer accuracy evaluation to student/user experimen
 
 ## Maintenance work package — after 2.2, before starting 2.3
 
-Authorized for planning on 28 November 2026. Complete the 2.2 release first, then carry out this maintenance package before implementing 2.3 features. This package preserves user-visible behavior, portable-project compatibility, stored data and supported browsers; agree any behavior change separately.
+Scope agreed 29 November 2026. Firefox 2.2 is approved; Chrome review is pending, as reported by the maintainer. Maintenance proceeds separately from store review and any release correction. Preserve user-visible behavior, stored data, portable-project compatibility, supported browsers and existing security/build safeguards. Agree behavior changes separately.
 
-- Split the workspace controller into focused modules for document rendering, download orchestration, recovery and export, with clear ownership of shared state.
-- Clarify the document-state model: extraction success, language/length review, manual acceptance, inclusion/exclusion and recovery history. Centralize the rules and retain existing user decisions.
-- Split browser workflows into independent scenarios with isolated fixtures, reliable setup/cleanup and clearer failure reporting. Reduce unit tests' dependence on rewriting application source or inspecting its internal variables.
-- Add consistent formatting and general JavaScript linting. Evaluate incremental type checking for stored records, detector results and cross-module messages; avoid a wholesale rewrite or framework migration.
-- Validate each refactoring step against the existing unit, Chromium/Firefox, export, recovery, concurrency and portable-project checks. Preserve original files, manual edits, ordering, preferences and metadata across reopening and project transfer.
+The concrete sequence is recorded in [MAINTENANCE-PLAN.md](MAINTENANCE-PLAN.md):
 
-Deliver this work in small reviewable PRs. The package is complete when these responsibilities and rules are explicit, the regression checks pass, and no unapproved product behavior or file-format changes have been introduced. Bing and pseudo-XML remain 2.3 work and do not belong in this maintenance package.
+1. **M1 — Compatibility baseline:** pin document transitions and export contracts; begin splitting browser workflows into isolated, named scenarios with reliable cleanup.
+2. **M2 — Document assessment and filters:** independent criteria, shared issue/inclusion decisions, preserved manual choices and saved-record compatibility.
+3. **M3 — Search-engine adapters:** move provider-specific query, recognition, result parsing and lifecycle capabilities behind explicit boundaries.
+4. **M4 — Format dispatch and extraction:** share format knowledge across download/import while preserving their distinct validation rules; separate transport, extraction and assessment.
+5. **M5 — Export formats:** shared export view and independent serializers/exporters; keep complete portable project saving distinct.
+6. **M6 — UI feedback and interaction consistency:** inventory and preserve feedback, highlight, navigation, focus and dialog rules; share common mechanics and outcome presentation.
+7. **M7 — Controller cleanup and safeguards:** focused workspace modules, consistent formatting/linting, targeted type checking, source-package hardening and extension-point documentation.
+
+Deliver small reviewable PRs, checking GitHub before each package or follow-up. Keep PRs unmerged for maintainer review, even after all checks pass. Validate against unit, Chromium/Firefox, export, recovery, concurrency and portable-project checks. Start reducing source-rewriting tests in M1 through public-module coverage; replace remaining controller test hooks as the controller boundaries are extracted.
+
+No new filter, search engine, extraction format, export format, visual redesign, wording change, framework migration or dependency upgrade is authorized by maintenance alone. Bing and pseudo-XML remain 2.3 features. The package is complete when extension points and state ownership are explicit, regression checks pass and no unapproved behavior or file-format change has been introduced.
 
 ## Deferred to 2.3
 
