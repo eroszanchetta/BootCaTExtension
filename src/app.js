@@ -1,4 +1,5 @@
-import { hasDocumentWarning, hasLengthWarning, lengthMessage } from './corpus-options.js';
+import { hasDocumentWarning, needsAttention, documentReviewMessages, acceptanceMessage, resolutionMessage } from './document-assessment.js';
+import { hasLengthWarning } from './document-criteria/length.js';
 import { createManualIndicator, updateManualIndicator } from './manual-intervention.js';
 import { bindImportFileDrop, guardFileDropNavigation } from './import-file-drop.js';
 import { initRecoveryFeedback, recoveryOutcome, preserveRecoveryInclusion } from './recovery-feedback.js';
@@ -9,7 +10,7 @@ import { DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit } from './setti
 import { createProjectWork, createExtractionQueue } from './project-work.js';
 import { initTextReview } from './text-review.js';
 import { corpusFingerprint, corpusSavedMessage } from './export-state.js';
-import { checkLanguage, hasLanguageWarning, languageMessage } from './language-detection.js';
+import { checkLanguage, hasLanguageWarning } from './language-detection.js';
 import { confirmAction } from './dialogs.js';
 import { initWorkspaceSections, openWorkspaceSection, setProjectSectionState } from './workspace-sections.js';
 import { extractDownloadedDocument, extractionContentType } from './binary-extraction.js';
@@ -166,7 +167,6 @@ function updateControls() {
   const activity = document.getElementById('download-activity');
   activity.textContent = remoteActivity.batch && !downloading ? 'Downloads are running in another BootCaT window. You can work on completed documents here.' : '';
 }
-const needsAttention = entry => !entry.doc || entry.doc.extraction.status !== 'ok' || hasDocumentWarning(entry.doc.extraction);
 function markPreviewRow(url, row) {
   const selected = url === previewURL;
   row.classList.toggle('preview-selected', selected);
@@ -265,10 +265,12 @@ function renderRow(entry) {
     const button = document.createElement('button'); button.className = 'secondary preview-button'; button.textContent = e.status === 'ok' ? 'Preview text' : 'Details';
     button.addEventListener('click', () => preview(doc)); result.append(button);
     const warnings = fileWarnings(e);
-    const lengthStatus = lengthMessage(e);
-    if (lengthStatus) { const hint = document.createElement('p'); hint.className = 'hint length-status'; hint.textContent = lengthStatus; result.append(hint); }
-    const languageStatus = languageMessage(e);
-    if (languageStatus) { const languageHint = document.createElement('p'); languageHint.className = 'hint'; languageHint.textContent = languageStatus; result.append(languageHint); }
+    // Preserve the existing length-before-language display; new criteria follow.
+    const priority = id => id === 'length' ? 0 : id === 'language' ? 1 : 2;
+    for (const { id, message } of documentReviewMessages(e).sort((a, b) => priority(a.id) - priority(b.id))) {
+      const hint = document.createElement('p'); hint.className = id === 'length' ? 'hint length-status' : 'hint';
+      hint.textContent = message; result.append(hint);
+    }
     if (warnings.length) { const warning = document.createElement('p'); warning.className = 'hint'; warning.textContent = warnings.join(' '); result.append(warning); }
   }
   let acceptLanguage;
@@ -279,7 +281,7 @@ function renderRow(entry) {
       await documentWork(url, async () => {
         const current = (await storage.loadWorkspace(projectId)).entries.find(entry => entry.url === url);
         if (!current?.doc || current.doc.extraction.status !== 'ok') return;
-        const label = hasLengthWarning(current.doc.extraction) ? (hasLanguageWarning(current.doc.extraction) ? 'Review warnings accepted' : 'Length warning accepted') : 'Language warning accepted';
+        const label = acceptanceMessage(current.doc.extraction);
         remember(await storage.acceptDocumentIssues(projectId, url), { resolution: label }); updateControls();
       });
       if (hadFocus && document.activeElement === document.body) rows.get(url)?.querySelector('.preview-button')?.focus({preventScroll:true});
@@ -402,7 +404,7 @@ function remember(entry, { keepPreview = false, updateRow = true, feedback = tru
   const index = entries.findIndex(item => item.url === entry.url);
   const previous = entries[index];
   if (feedback && previous && needsAttention(previous) && !needsAttention(entry)) {
-    const message = resolution || (!previous.doc ? 'Download recovered' : hasLengthWarning(previous.doc.extraction) ? 'Length review cleared' : previous.doc.extraction.status !== 'ok' ? 'Text recovered' : entry.doc.extraction.languageCheck?.outcome === 'disabled' ? 'Language review cleared' : 'Language check passed');
+    const message = resolution || resolutionMessage(previous, entry);
     pendingResolutions.set(entry.url, message);
   }
   revealAddedDocument(previous, entry);

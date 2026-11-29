@@ -1,7 +1,9 @@
-import { hasLengthWarning, lengthMessage } from './corpus-options.js';
+import { hasLengthWarning } from './document-criteria/length.js';
+import { languageCheckForEditedText } from './document-criteria/language.js';
+import { documentReviewMessages } from './document-assessment.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import * as storage from './project-store.js';
-import { checkLanguage, languageMessage, hasLanguageWarning } from './language-detection.js';
+import { checkLanguage, hasLanguageWarning } from './language-detection.js';
 import { fileWarnings } from './pdf-recovery.js';
 
 export const EDIT_TEXT_LIMIT = DEFAULT_SETTINGS.editCharacters;
@@ -11,9 +13,7 @@ export async function checkEditedText(extraction, text, language, settings = DEF
   let characters = 0; for (const char of text) characters++;
   // An acceptance applied to an earlier text must not silently approve newly
   // edited text in another language. Preserve deliberate inclusion/exclusion.
-  const previous = extraction.status === 'ok' ? extraction.languageCheck : undefined;
-  const languageCheck = previous ? { ...previous, accepted: false } : undefined;
-  if (languageCheck) delete languageCheck.acceptedAt;
+  const languageCheck = languageCheckForEditedText(extraction);
   const recovering = extraction.status !== 'ok';
   const { text: ignoredText, rawText: ignoredRaw, ...previousExtraction } = extraction;
   const warnings = recovering ? [] : [...extraction.warnings];
@@ -41,7 +41,7 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     const doc = current.entry.doc, extraction = doc.extraction;
     el('preview-title').textContent = extraction.title || 'Document text';
     el('preview-source').href = doc.url; el('preview-source').textContent = doc.url;
-    const warnings = [...fileWarnings(extraction, { details: true }), languageMessage(extraction), lengthMessage(extraction)].filter(Boolean);
+    const warnings = [...fileWarnings(extraction, { details: true }), ...documentReviewMessages(extraction).map(item => item.message)].filter(Boolean);
     el('preview-meta').textContent = `${extraction.recovery ? 'Manually recovered text · ' : ''}${extraction.extractor || 'Unsupported format'} · ${extraction.characters.toLocaleString()} characters${extraction.pageCount ? ` · ${extraction.pageCount} pages` : ''}${doc.editedAt ? ' · Manually edited' : ''}${warnings.length ? ` · ${warnings.join(' ')}` : ''}`;
   }
   function clear() {
