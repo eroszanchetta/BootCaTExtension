@@ -20,6 +20,21 @@ const assert = require('node:assert/strict');
     } catch { response.writeHead(404); response.end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const checkBrandLink = async (page, selector) => {
+    const brand = page.locator(selector);
+    assert.equal(await brand.getAttribute('href'), 'https://bootcat.dipintra.it/');
+    assert.equal(await brand.getAttribute('target'), '_blank');
+    assert.deepEqual((await brand.getAttribute('rel')).split(' ').sort(), ['noopener', 'noreferrer']);
+    await page.context().route('https://bootcat.dipintra.it/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>BootCaT website fixture</h1>' }));
+    const previousURL = page.url();
+    await brand.focus();
+    const [website] = await Promise.all([page.context().waitForEvent('page'), page.keyboard.press('Enter')]);
+    await website.waitForLoadState();
+    assert.equal(website.url(), 'https://bootcat.dipintra.it/');
+    assert.equal(await website.evaluate(() => window.opener === null), true);
+    assert.equal(page.url(), previousURL, 'branding preserves the current workspace/popup');
+    await website.close();
+  };
   try {
     for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
       const browser = await engine.launch({ headless: true });
@@ -37,7 +52,7 @@ const assert = require('node:assert/strict');
             const url = ['search', 'collected', 'error'].includes(scenario) ? 'https://www.google.com/search?q=energy' : scenario === 'unsupported' ? 'about:config' : 'https://example.org/article';
             const collections = scenario === 'collected' ? [{ engine: 'google', pageURL: url }] : [];
             const api = {
-              runtime: { getManifest: () => ({ version: '2.0.0' }), sendMessage: async message => {
+              runtime: { getManifest: () => ({ version: scenario === 'setup' ? '2.0.0' : '2.0.7' }), sendMessage: async message => {
                 if (message.type === 'get-project') return { ok: true, project };
                 if (message.type === 'get-page-corpus-state') return { ok: true, projectId: project.id, saved: scenario === 'saved' };
                 if (message.type === 'collect') return scenario === 'error' ? { ok: false, error: 'Unable to collect. ' + 'VeryLongError'.repeat(200) } : { ok: true };
@@ -77,10 +92,22 @@ const assert = require('node:assert/strict');
           assert.equal((await measure()).x, false, `${name}: ${scenario} initial narrow overflow`);
           await page.setViewportSize({ width: 360, height: 600 });
           assert.equal(await page.locator('#workspace').isVisible(), true);
-          assert.ok(await page.locator('.popup-brand').evaluate(header => {
-            const icon = header.querySelector('img').getBoundingClientRect(), title = header.querySelector('#app-version').getBoundingClientRect();
-            return title.left >= icon.right && Math.abs((icon.top + icon.bottom) / 2 - (title.top + title.bottom) / 2) < 2;
-          }));
+          for (const width of [360, 300, 240]) {
+            await page.setViewportSize({ width, height: 600 });
+            assert.equal((await measure()).x, false, `${name}: ${scenario} header overflow at ${width}px`);
+            assert.ok(await page.locator('.popup-header').evaluate(header => {
+              const icon = header.querySelector('img').getBoundingClientRect(), button = header.querySelector('#workspace').getBoundingClientRect();
+              return button.left >= icon.right && button.width > 0 && Math.abs((icon.top + icon.bottom) / 2 - (button.top + button.bottom) / 2) < 2;
+            }), `${name}: ${scenario} Sbafo and Open BootCaT share a centered row at ${width}px`);
+          }
+          await page.setViewportSize({ width: 360, height: 600 });
+          assert.equal(await page.locator('footer #app-version').innerText(), scenario === 'setup' ? 'BootCaT · 2.0' : 'BootCaT · 2.0.7');
+          assert.equal(await page.locator('#app-version').count(), 1);
+          assert.equal(await page.locator('.popup-header #app-version').count(), 0);
+          assert.equal(await page.getByRole('link', { name: 'BootCaT website (opens in a new tab)', exact: true }).count(), 1);
+          if (scenario === 'page') {
+            await checkBrandLink(page, '.popup-brand');
+          }
           assert.equal(await page.locator('.popup-action h3').count(), 0);
 
           assert.equal(await page.locator('#collect').isVisible(), ['search', 'error'].includes(scenario));
@@ -222,10 +249,10 @@ const assert = require('node:assert/strict');
         // separately checks query updates, persistence and project resets.
         const workspace = await browser.newPage({ viewport: { width: 1050, height: 850 } });
         await workspace.route('**/app.js', route => route.fulfill({ contentType: 'text/javascript',
-          body: "import { initWorkspaceSections } from './workspace-sections.js'; initWorkspaceSections();" }));
+          body: "import { initWorkspaceSections } from './workspace-sections.js'; import { initVersionBadge } from './version.js'; initVersionBadge(); initWorkspaceSections();" }));
         await workspace.addInitScript(() => {
           globalThis.settingsListeners = [];
-          globalThis.chrome = { storage: { onChanged: { addListener(fn) { settingsListeners.push(fn); } } }, runtime: { sendMessage: async message => {
+          globalThis.chrome = { storage: { onChanged: { addListener(fn) { settingsListeners.push(fn); } } }, runtime: { getManifest: () => ({version:'2.0.7'}), sendMessage: async message => {
             const settings = await import('/settings.js');
             const area = { get: async key => ({ [key]: JSON.parse(localStorage.getItem(key) || 'null') }), set: async patch => { for (const [key, value] of Object.entries(patch)) { localStorage.setItem(key, JSON.stringify(value)); for (const fn of settingsListeners) fn({ [key]: { newValue: value } }, 'local'); } } };
             try {
@@ -250,6 +277,10 @@ const assert = require('node:assert/strict');
           } } };
         });
         await workspace.goto(`http://127.0.0.1:${server.address().port}/downloader.html`);
+        assert.equal(await workspace.locator('footer #app-version').innerText(), 'BootCaT · 2.0.7');
+        assert.equal(await workspace.locator('#app-version').count(), 1);
+        assert.equal(await workspace.locator('header #app-version, .topbar #app-version').count(), 0);
+        await checkBrandLink(workspace, '.brand');
         const openSettings = async () => {
           await workspace.getByRole('button', { name: 'Settings', exact: true }).click();
           await workspace.waitForFunction(() => document.querySelector('#settings-dialog').open && !document.querySelector('#settings-save').disabled);
@@ -706,8 +737,28 @@ const assert = require('node:assert/strict');
         });
         const hand=workspace.locator('#hand-fixture');
         assert.equal(await hand.getAttribute('title'),'Imported file; Language warning accepted');
+        assert.equal(await hand.getAttribute('aria-label'),'Imported file; Language warning accepted');
+        assert.equal(await hand.getAttribute('role'),'img');
         await hand.focus(); assert.equal(await hand.evaluate(node=>document.activeElement===node),true);
-        const handSize=await hand.locator('svg').boundingBox(); assert.equal(handSize.width,16); assert.equal(handSize.height,16);
+        const handImage=hand.locator('img');
+        await workspace.waitForFunction(()=>document.querySelector('#hand-fixture img').complete);
+        assert.equal(await handImage.getAttribute('src'),'icons/manual_edit.svg');
+        assert.equal(await handImage.getAttribute('alt'),'');
+        assert.equal(await handImage.getAttribute('aria-hidden'),'true');
+        assert.equal(await handImage.evaluate(image=>image.naturalWidth>0&&image.naturalHeight>0),true);
+        const handSize=await handImage.boundingBox(); assert.equal(handSize.width,16); assert.equal(handSize.height,16);
+        await workspace.evaluate(async()=>{
+          const {updateManualIndicator}=await import('./manual-intervention.js');
+          updateManualIndicator(document.querySelector('#hand-fixture'),{doc:{manualInterventions:['language-recheck']}});
+        });
+        assert.equal(await hand.isVisible(),true,'WP2 retains the existing language-recheck hand meaning');
+        assert.equal(await hand.getAttribute('title'),'Language rechecked');
+        assert.equal(await hand.getAttribute('aria-label'),'Language rechecked');
+        await workspace.evaluate(async()=>{
+          const {updateManualIndicator}=await import('./manual-intervention.js');
+          updateManualIndicator(document.querySelector('#hand-fixture'),{});
+        });
+        assert.equal(await hand.isVisible(),false);
         await hand.evaluate(node=>node.remove());
         console.log(`${name}: failed PDF/HTML and unsupported text recovery, cancellation, Unicode and original preservation passed.`);
         // Real recovery controller: nested table scrolling, disclosure layout,

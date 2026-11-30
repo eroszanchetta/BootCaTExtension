@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>BootCaT</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="popup.css"></head>
-<body><main><div class="popup-brand"><img src="icons/BootCaT.svg" width="48" height="48" alt=""><span id="app-version" class="badge">BootCaT</span></div>
-<button id="workspace" type="button">Open BootCaT</button>
+<body><main><div class="popup-header"><a class="popup-brand" href="https://bootcat.dipintra.it/" target="_blank" rel="noopener noreferrer" aria-label="BootCaT website (opens in a new tab)" title="BootCaT website (opens in a new tab)"><img src="icons/BootCaT.svg" width="48" height="48" alt=""></a>
+<button id="workspace" type="button">Open BootCaT</button></div>
 <p id="popup-status" class="hint" role="status" aria-live="polite">Checking project and current tab…</p>
 <div id="collect-action" class="popup-action" hidden>
 <p id="page-info"></p>
@@ -21,4 +21,4 @@
 <select id="floating-position"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select>
 <p class="hint">Visible on supported web pages while a BootCaT project is active.</p>
 <p id="controls-feedback" class="hint" role="status" aria-live="polite"></p>
-</div></main><script type="module" src="popup.js"></script></body></html>
+</div><footer><span id="app-version">BootCaT</span></footer></main><script type="module" src="popup.js"></script></body></html>

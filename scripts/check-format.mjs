@@ -17,6 +17,7 @@ const files = [
   'src/contracts.js',
   'src/corpus-selection.js',
   'src/operation-feedback.js',
+  'src/manual-intervention.js',
   'src/search-engines/google.js',
   'src/search-engines/duckduckgo.js',
   'src/search-engines/ecosia.js',
