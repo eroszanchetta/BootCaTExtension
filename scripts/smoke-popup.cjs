@@ -255,12 +255,26 @@ const assert = require('node:assert/strict');
           await workspace.waitForFunction(() => document.querySelector('#settings-dialog').open && !document.querySelector('#settings-save').disabled);
         };
         assert.deepEqual(await workspace.locator('nav .menu-item span').allTextContents(), ['Project', 'Seeds & Tuples', 'Search', 'URLs', 'Build Corpus', 'Help', 'Settings']);
-        assert.equal(await workspace.locator('nav .menu-item svg[aria-hidden="true"]').count(), 7);
+        const menuIcons = workspace.locator('nav .menu-item img');
+        assert.equal(await menuIcons.count(), 7);
+        await workspace.waitForFunction(() => [...document.querySelectorAll('nav .menu-item img')].every(icon => icon.complete));
+        const icons = await menuIcons.evaluateAll(nodes => nodes.map(icon => ({
+          path: icon.getAttribute('src'), alt: icon.getAttribute('alt'),
+          loaded: icon.naturalWidth > 0 && icon.naturalHeight > 0
+        })));
+        assert.deepEqual(icons.map(icon => icon.path), ['icons/project.svg', 'icons/seeds.svg', 'icons/search.svg', 'icons/URLs.svg', 'icons/build_corpus.svg', 'icons/help.svg', 'icons/settings.svg']);
+        assert.ok(icons.every(icon => icon.alt === '' && icon.loaded), `${name}: all decorative menu SVG images load`);
         assert.equal(await workspace.locator('#urls-section #start').count(), 0);
         assert.equal(await workspace.locator('#review-section #start').count(), 1);
         assert.equal(await workspace.locator('#results-heading').innerText(), 'Build Corpus');
         for (const width of [1280, 800, 640, 390]) {
           await workspace.setViewportSize({ width, height: 850 });
+          const iconSize = width <= 600 ? 28 : 30;
+          const iconBoxes = await menuIcons.evaluateAll(nodes => nodes.map(icon => {
+            const box = icon.getBoundingClientRect();
+            return { width: box.width, height: box.height, fit: getComputedStyle(icon).objectFit };
+          }));
+          assert.ok(iconBoxes.every(box => box.width === iconSize && box.height === iconSize && box.fit === 'contain'), `${name}: menu image sizing at ${width}px`);
           const edges = await workspace.evaluate(() => {
             const content = document.querySelector('main > section').getBoundingClientRect();
             const logo = document.querySelector('.brand img').getBoundingClientRect();
