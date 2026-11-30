@@ -427,3 +427,46 @@ test('an inactive workspace ignores unrelated storage changes and removed worksp
     delete globalThis.indexedDB;
   }
 });
+
+test('another window clearing a language warning also clears its old recovery warning and reveal target', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    const feedback = [],
+      app = await workspace('remote-warning-cleared', {
+        language: 'ita',
+        onRecoveryFeedback: (value) => feedback.push(value),
+        fetch: async () => {
+          throw new Error('403');
+        },
+      });
+    const url = 'https://example.org/warning';
+    await app.input('urls', url);
+    await app.click('start');
+    await savePage(
+      { id: 'warning-capture', url, html: '<p>Captured body</p>' },
+      'remote-warning-cleared',
+    );
+    await app.notify({ captureRevision: { newValue: 'warning' } });
+    assert.equal(
+      app.get('document-import-status').textContent,
+      'Page saved · language review needed',
+    );
+    const current = (await storage.readDownloadTarget('remote-warning-cleared', url)).entry;
+    await storage.saveLanguageCheck(
+      'remote-warning-cleared',
+      url,
+      current.doc.filename,
+      { outcome: 'disabled', target: 'none', checkedAt: 'later' },
+      true,
+      { manualRecheck: true },
+    );
+    const count = feedback.length;
+    await app.focus();
+    assert.equal(app.get('results').children.length, 1);
+    assert.equal(app.get('document-import-feedback').hidden, true);
+    assert.equal(app.get('document-import-status').textContent, '');
+    assert.equal(feedback.length, count);
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});

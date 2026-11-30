@@ -619,6 +619,17 @@ export function initWorkspace({
     clearDocumentFeedback([url]);
     session.recoveryFeedback?.forget(url);
   }
+  function clearChangedDocumentFeedback(previous, entry) {
+    if (
+      previous &&
+      (previous.doc?.filename !== entry.doc?.filename ||
+        (previous.doc?.editRevision || 0) !== (entry.doc?.editRevision || 0) ||
+        JSON.stringify(previous.doc?.extraction.languageCheck) !==
+          JSON.stringify(entry.doc?.extraction.languageCheck) ||
+        needsAttention(previous) !== needsAttention(entry))
+    )
+      forgetDocumentFeedback(entry.url);
+  }
   ui['import-document-picker'].addEventListener('cancel', () => {
     session.pickingDocument = false;
     session.recoveryFeedback?.begin();
@@ -646,9 +657,9 @@ export function initWorkspace({
     session.metadataRevision++;
     const index = session.entries.findIndex((item) => item.url === entry.url);
     const previous = session.entries[index];
+    clearChangedDocumentFeedback(previous, entry);
     if (needsAttention(entry)) {
       pendingResolutions.delete(entry.url);
-      if (previous && !needsAttention(previous)) forgetDocumentFeedback(entry.url);
     }
     if (feedback && previous && needsAttention(previous) && !needsAttention(entry)) {
       const message = resolution || resolutionMessage(previous, entry);
@@ -704,7 +715,7 @@ export function initWorkspace({
       for (const entry of saved.entries) {
         const old = previous.get(entry.url);
         revealAddedDocument(old, entry);
-        if (old && needsAttention(entry) && !needsAttention(old)) forgetDocumentFeedback(entry.url);
+        clearChangedDocumentFeedback(old, entry);
         previous.delete(entry.url);
       }
       for (const url of previous.keys()) forgetDocumentFeedback(url);
@@ -806,12 +817,7 @@ export function initWorkspace({
       for (const entry of saved.entries) {
         revealAddedDocument(previous.get(entry.url), entry);
         if (JSON.stringify(previous.get(entry.url)) !== JSON.stringify(entry)) {
-          if (
-            needsAttention(entry) &&
-            previous.has(entry.url) &&
-            !needsAttention(previous.get(entry.url))
-          )
-            forgetDocumentFeedback(entry.url);
+          clearChangedDocumentFeedback(previous.get(entry.url), entry);
           if (!inclusionJobs.has(entry.url)) renderRow(entry);
           changed = true;
         }
