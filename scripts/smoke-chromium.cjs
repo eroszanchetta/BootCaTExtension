@@ -118,9 +118,9 @@ const { execFileSync } = require('node:child_process');
     await page.goto(origin + '/downloader.html');
     const releaseVersion = await page.evaluate(() => (globalThis.browser ?? chrome).runtime.getManifest().version);
     const versionLabel = `BootCaT · ${releaseVersion.replace(/\.0$/, '')}`;
-    await page.waitForFunction(label => document.querySelector('#app-version')?.textContent === label, versionLabel);
+    await page.waitForFunction(label => document.querySelector('footer #app-version')?.textContent === label, versionLabel);
     const versionPopup = await context.newPage(); await versionPopup.goto(origin + '/popup.html');
-    await versionPopup.waitForFunction(label => document.querySelector('#app-version')?.textContent === label, versionLabel);
+    assert.equal(await versionPopup.locator('#app-version, footer').count(), 0, 'the installed popup has no version or empty footer');
     await versionPopup.close(); await page.bringToFront();
 
     const openPanels = async () => page.locator('.workspace-panel').evaluateAll(panels => panels.forEach(panel => { panel.open = true; }));

@@ -38,11 +38,11 @@ Acceptance: readers can understand the project's scope quickly. Relevant informa
 ## WP2 — Branding, popup layout and manual-indicator asset
 
 - Clicking Sbafo or the BootCaT brand in the top bar opens `https://bootcat.dipintra.it/` in a new tab. Keep safe external-link behavior and the visible brand link.
-- Remove the duplicated name/version badges (currently BootCaT 2.2) from the popup and main-window header. Put the installed version in the footer of each surface. Continue using the manifest as the version source for display, reports and exports.
+- Remove the duplicated name/version badges (currently BootCaT 2.2) from the popup and main-window header. Display the installed version only in the main-window footer; omit the version and footer from the popup. Continue using the manifest as the version source for display, reports and exports.
 - Align the popup's Open BootCaT button with Sbafo, using a shared header row rather than the current separate stacked placement.
 - Replace the hand's inline SVG with the existing `src/icons/manual_edit.svg`. Preserve its small size, proportions, tooltip, keyboard accessibility and action description. Do not change its meaning in this package; that is WP6.
 
-Acceptance: branding opens the correct website; footer versions are correct, including nonzero patch versions; the popup fits its supported Chromium/Firefox dimensions and intrinsic sizing; the hand asset loads without losing its accessible description.
+Acceptance: branding opens the correct website; the main-window footer version is correct, including nonzero patch versions; the popup has no version footer and fits its supported Chromium/Firefox dimensions and intrinsic sizing; the hand asset loads without losing its accessible description.
 
 ## WP3 — Operation feedback during downloads and feedback clearing
 
@@ -55,6 +55,10 @@ After Show document successfully reveals its target, clear the acknowledged reco
 Acceptance: import/capture/recover while a different download is blocked; observe prompt feedback without waiting for the batch. Recheck after repeatedly switching languages and verify that messages and row targets belong to the latest operation. Test open dialogs, replacement rows, bulk outcomes, failed recovery, repeated Show clicks and project switches.
 
 ## WP4 — Download experience
+
+### URL-list validation feedback
+
+Keep validation dynamic while the user edits the URL list, with a short delay after the latest input. Do not defer validation until Download URLs is clicked. When malformed URLs are present, give the URLs textarea a red border and show the warning immediately below it, with clear visual emphasis and an accessible association to the field. Move the malformed-URL warning out of the Download URLs area. Use concise messages with the original line number and entered value, for example: `Line 35: '$URL' is not a valid URL`. If several lines are invalid, identify each affected line. Present entered values as text. Clear the warning and invalid-field state when the entries are corrected; rapid edits or project changes must not leave stale feedback. Preserve the existing rules for accepted URLs and download eligibility.
 
 ### Pause/resume meaning
 
@@ -82,7 +86,7 @@ When downloading finishes with remaining issues, offer both View downloads and G
 
 Deleting a failed item from Documents with issues must remove its URL from the active URL list and pending/retry queue, update the total, and prevent a queued or stale attempt from bringing it back on Pause/Resume or Retry. Preserve deletion-version and stale-write protections. If it was the last pending failure and no other work remains, disable Retry failed downloads. The same updated total must appear in both counters and survive reopening.
 
-Acceptance: repeated pause/resume during network and extraction; whole-list counters after reopening and failed retries; manual recovery during a batch; both controls including another workspace and stale run/project identity; completion with/without issues; deletion before a queued turn, after failure, while paused, and deletion of the last retryable failure. Confirm saved originals/edits are not downloaded or overwritten again.
+Acceptance: dynamic malformed-URL feedback after a short typing delay, correct line/value messages beside the textarea, multiple invalid lines, correction/clearing, rapid edits and project changes; repeated pause/resume during network and extraction; whole-list counters after reopening and failed retries; manual recovery during a batch; both controls including another workspace and stale run/project identity; completion with/without issues; deletion before a queued turn, after failure, while paused, and deletion of the last retryable failure. Confirm saved originals/edits are not downloaded or overwritten again.
 
 ## WP5 — Smooth navigation and linked URL/document tracking
 
