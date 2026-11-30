@@ -164,7 +164,7 @@ These are unsigned packages for review/upload, not store-published releases. Nor
 
 ## Release version
 
-`package.json` → `version` is the single release-version setting. The current source uses `2.2.0`, displayed as **BootCaT · 2.2**. The next release is named **2.21**; agree its technical package/manifest representation during release preparation, as recorded in [PLAN-2.21.md](PLAN-2.21.md). Browser manifests and ZIP package filenames take the version from `package.json` during build. Footer version displays and exported JSON read it from the installed manifest at runtime. Storage schema and third-party library versions are independent.
+`package.json` → `version` is the single release-version setting. The current source uses `2.2.0`, displayed as **BootCaT · 2.2** in the main-window footer; the popup has no version display. The next release is named **2.21**; agree its technical package/manifest representation during release preparation, as recorded in [PLAN-2.21.md](PLAN-2.21.md). Browser manifests and ZIP package filenames take the version from `package.json` during build. The main-window version display and exported JSON read it from the installed manifest at runtime. Storage schema and third-party library versions are independent.
 
 Once the intended technical version is agreed, run `npm version <version> --no-git-tag-version`. This updates `package.json` and the npm-managed lockfile together without creating a Git tag or commit. Then run `npm run build` and reload the installed extension. Use three numeric components without a prerelease suffix. Do not edit generated files in `dist/` or add version fields to browser manifest templates.
 

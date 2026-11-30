@@ -101,9 +101,7 @@ const assert = require('node:assert/strict');
             }), `${name}: ${scenario} Sbafo and Open BootCaT share a centered row at ${width}px`);
           }
           await page.setViewportSize({ width: 360, height: 600 });
-          assert.equal(await page.locator('footer #app-version').innerText(), scenario === 'setup' ? 'BootCaT · 2.0' : 'BootCaT · 2.0.7');
-          assert.equal(await page.locator('#app-version').count(), 1);
-          assert.equal(await page.locator('.popup-header #app-version').count(), 0);
+          assert.equal(await page.locator('#app-version, footer').count(), 0, 'the popup has no version or empty footer');
           assert.equal(await page.getByRole('link', { name: 'BootCaT website (opens in a new tab)', exact: true }).count(), 1);
           if (scenario === 'page') {
             await checkBrandLink(page, '.popup-brand');

@@ -1,11 +1,9 @@
 import { collectionLinkWarning, collectionSummary } from './search-feedback.js';
 import { COLLECTION_CONTROLS_KEY, DEFAULT_COLLECTION_CONTROLS, collectionControlsFromRecord } from './collection-preferences.js';
 import { getExtensionAPI } from './extension-api.js';
-import { initVersionBadge } from './version.js';
 import { matchingCollection } from './collection.js';
 import { adapterForURL, usesResultSetIdentity } from './engines.js';
 const ext = getExtensionAPI();
-initVersionBadge();
 const el = id => document.getElementById(id);
 const collect = el('collect'), savePage = el('save-page');
 const feedback = el('feedback'), pageFeedback = el('page-feedback'), status = el('popup-status');
