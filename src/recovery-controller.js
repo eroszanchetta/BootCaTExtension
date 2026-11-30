@@ -1,6 +1,7 @@
 import { filenameFor } from './core.js';
 import { fileLimit } from './settings.js';
 import { recoveryOutcome, preserveRecoveryInclusion } from './recovery-feedback.js';
+import { capturedPageOutcome } from './operation-feedback.js';
 
 // Picker/drop imports and captured pages use the same document locks and queue
 // as network batches; recovery retains priority before the next extraction.
@@ -193,7 +194,7 @@ export function createRecoveryController(
               page.kind === 'pdf'
                 ? await readPDFFile(page.blob, fileLimit(settings))
                 : new TextEncoder().encode(page.html);
-            await storeCapture({
+            const entry = await storeCapture({
               settings,
               url,
               finalURL: page.finalURL || page.url,
@@ -204,6 +205,13 @@ export function createRecoveryController(
               captureId: page.id,
             });
             if (session.resetting) return;
+            // Publish this committed capture before waiting on another capture
+            // or the unrelated network batch. Resolved issues keep their label.
+            if (!flushResolutions({ duringImport: true, onlyURL: url })) {
+              const outcome = capturedPageOutcome(entry);
+              documentImportMessage(url, outcome.message, outcome.tone);
+              session.recoveryFeedback?.show({ url, tone: outcome.tone });
+            }
             await removeSavedPage(page);
             count++;
           },

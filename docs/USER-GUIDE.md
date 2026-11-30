@@ -182,7 +182,7 @@ A successful download whose text extraction failed retains its original and extr
 
 Click Import downloaded file or drop one downloaded file onto that button. Both use the same format, size and extraction checks. The button highlights during a file drag. Links, folders and multiple files are rejected; file drops elsewhere do not navigate away from BootCaT.
 
-Successful recovery uses brief action-specific feedback such as “Download recovered”, “Text recovered” or “Length warning accepted”. Import downloaded file reports the saved extraction result. If usable text has no remaining language issue, Corpus documents opens, the recovered row scrolls into view and receives a soft green highlight for about two seconds. The message remains on the row and in the import summary, with Show document available to find it again. Successful recovery can still leave a document excluded from export when that was the user's existing choice.
+Successful recovery uses brief action-specific feedback such as “Download recovered”, “Text recovered” or “Length warning accepted”. Import downloaded file reports the saved extraction result. Captured pages also report their saved outcome, including any remaining review warning. Feedback appears when the result is committed, even while an unrelated URL is still downloading. If usable text has no remaining issue, Corpus documents opens, the recovered row scrolls into view and receives a soft green highlight for about two seconds. The message remains on the row and in the import summary, with Show document available to find it again. After Show document actually reveals its target, the associated message and action clear; the saved document and its history remain. Successful recovery can still leave a document excluded from export when that was the user's existing choice.
 
 If extraction still fails or a length/language warning remains, the document stays in Documents with issues with a specific explanation and an amber highlight. Invalid files produce an explicit import error. Navigation waits until any open editor or dialog closes; it does not move keyboard focus. Reduced-motion preferences use a static timed highlight instead of a fading animation.
 
@@ -193,6 +193,8 @@ Resolved document issues now share compact feedback and row highlighting, includ
 ## Optional language detection
 
 Project creation requires an explicit choice of target language or **No language detection**. Existing projects default to no detection. The Project language selector can be changed later; **Recheck saved texts** applies the choice to existing extracted bodies without downloading pages again. Rechecks can be stopped with Stop; completed checks stay saved. Saved overrides and manual exclusions are preserved.
+
+Starting a recheck clears old import/recovery messages and Show document targets first. Any new feedback belongs to the current recheck; old messages are not replayed when the workspace refreshes.
 
 Settings → This project offers **Native API with franc fallback** (initial default for new projects), **Native API only** and **franc only**. Existing projects without a detector setting retain franc. Native coverage is verified by browser and language code; unverified labels or unavailable/failing native calls use franc in fallback mode. Native-only shows a review warning when unavailable. A valid native uncertain/mismatched result is never replaced by franc. Native results can differ between browsers/versions. Detection runs locally, with no external text-processing service.
 

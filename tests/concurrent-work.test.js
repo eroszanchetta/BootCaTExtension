@@ -16,7 +16,8 @@ test('completed text editing, inclusion and manual recovery work while another U
   const blocked = deferred(); let active;
   try {
     const urls = ['good', 'failed', 'blocked', 'queued'].map(name => 'https://concurrent.test/' + name);
-    const app = await workspace('concurrent', { navigator: { locks: navigator.locks }, fetch: async url => {
+    const feedback = [];
+    const app = await workspace('concurrent', { onRecoveryFeedback: value => feedback.push(value), navigator: { locks: navigator.locks }, fetch: async url => {
       if (url.endsWith('/failed')) throw new Error('HTTP 403');
       if (url.endsWith('/blocked')) await blocked.promise;
       return response(url);
@@ -31,6 +32,8 @@ test('completed text editing, inclusion and manual recovery work while another U
     await savePage({ id: 'failed-recovery', url: urls[1], html: '<p>Recovered body</p>' }, 'concurrent');
     await app.notify({ captureRevision: { newValue: 'one' } });
     assert.ok(rowFor(app, urls[1])); assert.equal(app.get('attention-section').hidden, true);
+    assert.equal(app.get('document-import-status').textContent, 'Download recovered');
+    assert.equal(feedback.at(-1).url, urls[1], 'committed recovery feedback must not wait for the blocked download or editor');
     assert.equal(app.get('preview-text').value, 'My edited corpus text.', 'incoming recovery must not reset an open draft');
     await app.click('text-review-save');
     assert.equal(await (await storage.readText('concurrent', urls[0])).text(), 'My edited corpus text.');
@@ -41,6 +44,8 @@ test('completed text editing, inclusion and manual recovery work while another U
     await savePage({ id: 'queued-recovery', url: urls[3], html: '<p>Queued recovery</p>' }, 'concurrent');
     await app.notify({ captureRevision: { newValue: 'two' } });
     assert.ok(rowFor(app, urls[3])); assert.equal(app.state().downloading, true);
+    assert.equal(app.get('document-import-status').textContent, 'Page added');
+    assert.equal(feedback.at(-1).url, urls[3], 'a new captured document also reports its outcome before the batch ends');
     blocked.resolve(); await active;
     assert.equal(app.fetched.includes(urls[3]), false, 'a URL recovered before its turn must not download again');
     const saved = await storage.loadWorkspace('concurrent');
@@ -134,4 +139,25 @@ test('manual extraction has priority over the next batch job without interruptin
   const manual = queue.run(() => order.push('manual recovery'), { priority: true });
   release.resolve(); await Promise.all([first, second, manual]);
   assert.deepEqual(order, ['active', 'manual recovery', 'next batch']);
+});
+
+test('manual text recovery publishes its outcome while a different download and the editor remain open', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  const release = deferred(); let active;
+  try {
+    const feedback = [], urls = ['https://edit-feedback.test/failed', 'https://edit-feedback.test/blocked'];
+    const app = await workspace('edit-feedback', { onRecoveryFeedback: value => feedback.push(value), fetch: async url => {
+      if (url === urls[1]) await release.promise;
+      return response(url);
+    }, extractor: async () => ({ status: 'failed', text: '', characters: 0, included: false, warnings: ['No text'] }) });
+    await app.input('urls', urls.join('\n')); active = app.click('start'); await waitFor(() => app.fetched.length === 2);
+    const preview = rowFor(app, urls[0], true).children[2].children.find(node => node.className === 'secondary preview-button');
+    await preview.handlers.click(); await app.click('text-review-edit');
+    const text = 'Manually supplied corpus text with useful terminology. '.repeat(8);
+    await app.input('preview-text', text); await app.click('text-review-save');
+    assert.equal(app.state().downloading, true); assert.equal(app.get('text-review-dialog').open, true);
+    assert.equal(app.get('document-import-status').textContent, 'Text recovered'); assert.equal(feedback.at(-1).url, urls[0]);
+    assert.equal(await (await storage.readText('edit-feedback', urls[0])).text(), text);
+    assert.equal((await storage.readDownloadTarget('edit-feedback', urls[0])).entry.doc.extraction.textSource, 'manual');
+  } finally { release.resolve(); await active; delete globalThis.indexedDB; }
 });

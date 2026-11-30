@@ -571,11 +571,19 @@ export function initWorkspace({
     await session.textReview.open(doc.url);
   }
   function documentImportMessage(url, message, tone = 'hint') {
+    if (session.resetting) return;
+    // A new message replaces the previous operation's reveal action, including
+    // one deferred behind an editor or native file picker.
+    session.recoveryFeedback?.begin();
+    pendingResolutions.delete(url);
     session.documentImportStatus = { url, message, tone };
     documentImportMessages.set(url, session.documentImportStatus);
     const banner = document.getElementById('document-import-feedback');
     banner.hidden = false;
     presentOperationFeedback(banner, session.documentImportStatus, ui['document-import-status']);
+    // Keep the outcome available even if a dialog defers the row reveal.
+    // Opening this disclosure does not scroll or change keyboard focus.
+    openWorkspaceSection('review-section');
     const control = controls.get(url);
     if (control && !control.importFeedback) {
       const hint = document.createElement('p');
@@ -585,6 +593,27 @@ export function initWorkspace({
     }
     const feedback = control?.importFeedback;
     if (feedback) presentOperationFeedback(feedback, session.documentImportStatus);
+  }
+  function clearDocumentFeedback(urls) {
+    const targets = urls || [...documentImportMessages.keys()];
+    for (const url of targets) {
+      documentImportMessages.delete(url);
+      pendingResolutions.delete(url);
+      const control = controls.get(url);
+      control?.importFeedback?.remove();
+      if (control) control.importFeedback = null;
+    }
+    if (!urls || targets.includes(session.documentImportStatus.url)) {
+      session.documentImportStatus = { url: null, message: '' };
+      const banner = document.getElementById('document-import-feedback');
+      banner.hidden = true;
+      banner.removeAttribute('data-state');
+      ui['document-import-status'].textContent = '';
+    }
+  }
+  function forgetDocumentFeedback(url) {
+    clearDocumentFeedback([url]);
+    session.recoveryFeedback?.forget(url);
   }
   ui['import-document-picker'].addEventListener('cancel', () => {
     session.pickingDocument = false;
@@ -613,6 +642,10 @@ export function initWorkspace({
     session.metadataRevision++;
     const index = session.entries.findIndex((item) => item.url === entry.url);
     const previous = session.entries[index];
+    if (needsAttention(entry)) {
+      pendingResolutions.delete(entry.url);
+      if (previous && !needsAttention(previous)) forgetDocumentFeedback(entry.url);
+    }
     if (feedback && previous && needsAttention(previous) && !needsAttention(entry)) {
       const message = resolution || resolutionMessage(previous, entry);
       pendingResolutions.set(entry.url, message);
@@ -628,21 +661,21 @@ export function initWorkspace({
     invalidateArchive();
     updateCounts();
   }
-  function flushResolutions() {
+  function flushResolutions({ duringImport = false, onlyURL } = {}) {
     if (
       session.resetting ||
       session.running ||
-      session.downloading ||
-      session.importing ||
+      (session.importing && !duringImport) ||
       !pendingResolutions.size
     )
-      return;
-    const items = [...pendingResolutions].filter(([url]) => {
+      return false;
+    const candidates = [...pendingResolutions].filter(([url]) => !onlyURL || url === onlyURL);
+    const items = candidates.filter(([url]) => {
       const entry = session.entries.find((item) => item.url === url);
       return entry && !needsAttention(entry);
     });
-    pendingResolutions.clear();
-    if (!items.length) return;
+    for (const [url] of candidates) pendingResolutions.delete(url);
+    if (!items.length) return false;
     const [url, message] = items[0];
     const same = items.every(([, value]) => value === message);
     documentImportMessage(
@@ -655,6 +688,7 @@ export function initWorkspace({
       'success',
     );
     session.recoveryFeedback?.show({ url, urls: items.map(([url]) => url), tone: 'success' });
+    return true;
   }
   async function restore({ draft = true } = {}) {
     if (session.resetting) return;
@@ -663,7 +697,13 @@ export function initWorkspace({
     if (session.ready) {
       revealAddedURLs(session.state.draft.urls, saved.draft.urls);
       const previous = new Map(session.entries.map((entry) => [entry.url, entry]));
-      for (const entry of saved.entries) revealAddedDocument(previous.get(entry.url), entry);
+      for (const entry of saved.entries) {
+        const old = previous.get(entry.url);
+        revealAddedDocument(old, entry);
+        if (old && needsAttention(entry) && !needsAttention(old)) forgetDocumentFeedback(entry.url);
+        previous.delete(entry.url);
+      }
+      for (const url of previous.keys()) forgetDocumentFeedback(url);
     }
     revokeArchive();
     session.state = saved;
@@ -728,12 +768,19 @@ export function initWorkspace({
       for (const entry of saved.entries) {
         revealAddedDocument(previous.get(entry.url), entry);
         if (JSON.stringify(previous.get(entry.url)) !== JSON.stringify(entry)) {
+          if (
+            needsAttention(entry) &&
+            previous.has(entry.url) &&
+            !needsAttention(previous.get(entry.url))
+          )
+            forgetDocumentFeedback(entry.url);
           if (!inclusionJobs.has(entry.url)) renderRow(entry);
           changed = true;
         }
         previous.delete(entry.url);
       }
       for (const url of previous.keys()) {
+        forgetDocumentFeedback(url);
         rows.get(url)?.remove();
         rows.delete(url);
         controls.delete(url);
@@ -891,6 +938,9 @@ export function initWorkspace({
   );
   ui['recheck-language'].addEventListener('click', () =>
     work(async () => {
+      pendingResolutions.clear();
+      session.recoveryFeedback?.begin({ clearHighlights: true });
+      clearDocumentFeedback();
       await flushWrites();
       const target = projectUI.snapshot().language || 'none';
       const saved = await storage.loadWorkspace(session.projectId),
@@ -1080,6 +1130,7 @@ export function initWorkspace({
       });
       session.recoveryFeedback = initRecoveryFeedback({
         getRow: (url) => rows.get(url),
+        onAcknowledged: ({ url, urls }) => clearDocumentFeedback(urls || [url]),
         isBlocked: () =>
           session.resetting || session.pickingDocument || !!document.querySelector('dialog[open]'),
       });

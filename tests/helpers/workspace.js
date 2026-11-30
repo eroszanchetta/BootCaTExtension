@@ -241,13 +241,16 @@ export async function workspace(projectId, options = {}) {
     guardFileDropNavigation,
     recoveryOutcome,
     preserveRecoveryInclusion,
-    initRecoveryFeedback: () => ({
-      begin() {},
-      forget() {},
-      show: (value) => options.onRecoveryFeedback?.(value),
-      apply() {},
-      destroy() {},
-    }),
+    initRecoveryFeedback: (config) => {
+      options.onRecoveryFeedbackInit?.(config);
+      return {
+        begin: () => options.onRecoveryFeedbackBegin?.(),
+        forget() {},
+        show: (value) => options.onRecoveryFeedback?.(value),
+        apply() {},
+        destroy() {},
+      };
+    },
     initDownloadFeedbackUI: () => ({ destroy() {} }),
     initEngineDefaultUI: () => ({ destroy() {}, refreshSelection() {} }),
     initProjectTabsUI: () => ({ refresh() {}, destroy() {} }),
