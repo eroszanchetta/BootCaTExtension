@@ -1,6 +1,6 @@
 # Collection and extraction details
 
-These notes describe the shared implementation in `src/`. Build/install instructions are in the repository README.
+These notes describe the shared implementation in `src/`. Build/install instructions are in the [development guide](DEVELOPMENT.md).
 
 ## What is saved?
 
@@ -47,7 +47,7 @@ The extension never inserts downloaded HTML or extracted HTML into its live inte
 
 ## Document extraction
 
-PDF/DOCX details, prototype omissions and limits are documented in the README. Binary adapters return the same status/text/inclusion/metadata contract as HTML. PDF.js receives a copy of the bytes, so transferring its input to a worker does not detach the original ZIP payload. Binary parsing errors stay extraction failures rather than being reported as network errors. Generic MIME responses are identified using PDF signatures or a Word document part inside a bounded ZIP directory; file extensions alone never turn a login HTML page into a PDF.
+PDF/DOCX details, omissions and limits are documented in the [user guide](USER-GUIDE.md#pdf-and-docx-extraction). Binary adapters return the same status/text/inclusion/metadata contract as HTML. PDF.js receives a copy of the bytes, so transferring its input to a worker does not detach the original ZIP payload. Binary parsing errors stay extraction failures rather than being reported as network errors. Generic MIME responses are identified using PDF signatures or a Word document part inside a bounded ZIP directory; file extensions alone never turn a login HTML page into a PDF.
 
 ## Encoded links and changing layouts
 
@@ -60,7 +60,6 @@ Truly opaque redirect tokens are **not decoded or followed**. Such candidate lin
 Google All/Web results, including country domains and `udm=14`, are supported by the detector. Image/video/AI-specific views are excluded. DuckDuckGo's regular web page and HTML endpoint are recognised; the Lite page is not implemented. Ecosia's `/search` page is recognised. Engine experiments, regional layouts, ad markup and logged-in variants can still require adapter updates.
 
 **Validation:** automated tests cover engine detection, direct/redirect/opaque URL handling, isolated-function execution, collection merging, concurrent storage writes, charset decoding, text boundary serialization, exclusion/export decisions, the vendored source hash and the downloader/ZIP logic. Parser tests use synthetic DOM API fixtures, not live search pages. Live Chrome testing was unavailable in the build environment; Google, DuckDuckGo and Ecosia selectors still need verification on your own result pages. Avoid interpreting a nonzero count as a guarantee that every organic result was captured.
-
 
 ## Adding or fixing a provider
 
@@ -87,12 +86,10 @@ To add a new page-based provider, add its registry entry plus host/path detectio
 
 A future Brave API or saved-file importer can emit this same collection format and use the collection layer without any DOM scraping. API key configuration, request quotas and import validation would be separate provider-specific work. There is no automatic engine failover in this prototype: the user switches explicitly, sees what was collected and retains control of the source.
 
-
 ## Persistence schema and concurrency
 
 `bootcat-saved-pages` version 2 retains the version-1 `pages` inbox and adds `meta`, `documents`, `files` and `texts`. A small active-project identity guards every read/write. Form drafts, run counters and search-source snapshots use separate metadata records so saving a document does not rewrite the entire URL list. Document metadata never contains full raw bodies or extracted text; previews load their text Blob on demand. Each document owns all original filenames retained by previous attempts; deletion removes those files and its text in one transaction. Duplicate original filenames abort rather than overwrite existing data.
 
 Reset clears all stores and creates a new identity in one transaction, then broadcasts the new project through extension-local storage. Startup reconciles a reset interrupted between those two operations without reattaching old search metadata. `navigator.locks` serializes project processing across open workspaces. Pending UI edits are saved as they happen, and the unload prompt appears only while work or writes are pending. Storage failures are explicit; there is no silent RAM-only fallback.
-
 
 DOCX permits 50 MiB per parsed XML part, 500,000 XML elements, 256 nesting levels and 10 million extracted characters. ZIP input is bounded to 10,000 entries and 250 MiB declared expansion, within the shared 50 MiB download/import cap. Failed downloads offer generic guidance and Import downloaded file, regardless of URL, filename or response MIME. `document-formats.js` detects the selected file from its contents, without restricting picker extensions. Unsupported contents leave the failure intact. Size failures and successful downloads with extraction failures do not offer import. Imported originals and text use the same persistent document pipeline.
