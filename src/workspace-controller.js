@@ -1,3 +1,4 @@
+import { planDownloads } from './download-plan.js';
 import { presentOperationFeedback, recoveredTextOutcome } from './operation-feedback.js';
 import { needsAttention, resolutionMessage } from './document-assessment.js';
 import { updateManualIndicator } from './manual-intervention.js';
@@ -405,17 +406,8 @@ export function initWorkspace({
     await session.writes;
     if (session.writeError) throw session.writeError;
   }
-  function pendingURLs() {
-    const complete = new Set(
-      session.entries
-        .filter(
-          (entry) =>
-            ['downloaded', 'captured'].includes(entry.record.outcome) &&
-            (entry.doc?.editRevision > 0 || !entry.record.processingIncomplete),
-        )
-        .map((entry) => entry.url),
-    );
-    return parseURLs(ui.urls.value).urls.filter((url) => !complete.has(url));
+  function downloadPlan() {
+    return planDownloads(parseURLs(ui.urls.value).urls, session.entries);
   }
   function updateControls() {
     projectUI.refreshControls?.();
@@ -425,7 +417,8 @@ export function initWorkspace({
     const batch = isBatchActive(),
       exclusive = session.running || session.remoteActivity.exclusive || session.portableBusy;
     const idle = session.ready && !exclusive && !batch && !session.importing && !hasDocumentWork();
-    const pending = idle ? pendingURLs().length : 0;
+    const plan = idle ? downloadPlan() : null;
+    const pending = plan?.pending.length || 0;
     ui.start.disabled = !idle || !pending;
     const parsed = idle ? parseURLs(ui.urls.value) : null;
     if (!inclusionJobs.size)
@@ -455,13 +448,15 @@ export function initWorkspace({
       hasDocumentWork() ||
       !session.entries.some((entry) => entry.doc?.extraction.status === 'ok');
     ui.start.textContent =
-      !exclusive &&
-      !batch &&
-      session.ready &&
-      ['running', 'stopped'].includes(session.state.batch.state) &&
-      pending
-        ? 'Resume downloads'
-        : 'Download URLs';
+      idle && plan.retryOnly
+        ? 'Retry failed downloads'
+        : !exclusive &&
+            !batch &&
+            session.ready &&
+            ['running', 'stopped'].includes(session.state.batch.state) &&
+            pending
+          ? 'Resume downloads'
+          : 'Download URLs';
     session.textReview?.refreshControls();
     for (const [url, items] of controls) {
       const busy = !session.ready || isDocumentBusy(url);
@@ -538,8 +533,8 @@ export function initWorkspace({
     const included = session.entries.filter(
       (entry) => !needsAttention(entry) && entry.doc.extraction.included,
     ).length;
-    banner.hidden = !included;
-    if (!included) return;
+    banner.hidden = !included || downloadPlan().unfinished.length > 0;
+    if (banner.hidden) return;
     document.getElementById('export-guidance-title').textContent = isCorpusExportSaved()
       ? 'Your corpus download has started.'
       : 'Your corpus is ready to export.';

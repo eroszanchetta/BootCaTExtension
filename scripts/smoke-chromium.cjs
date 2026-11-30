@@ -19,7 +19,16 @@ const { execFileSync } = require('node:child_process');
     // A real server verifies extension-worker fetches and cookie behavior without
     // relying on Playwright interception of protected PDF viewer requests.
     const pendingSearchResponses = new Map(), resolvedQueries = new Set(), pendingCorpusResponses = new Map(), corpusFetches = new Map(), resolvedCorpus = new Set();
+    const resumeFetches = new Map();
     pdfServer = createServer((request, response) => {
+      if (request.url.startsWith('/resume/')) {
+        const name = request.url.split('/').at(-1);
+        resumeFetches.set(name, (resumeFetches.get(name) || 0) + 1);
+        if (name.startsWith('failed')) { response.writeHead(403); response.end('Blocked'); return; }
+        response.writeHead(200, { 'Content-Type': 'text/html' });
+        if (name === 'pause' && resumeFetches.get(name) === 1) { response.write('<!doctype html>'); return; }
+        response.end(`<article><h1>Resume fixture</h1><p>${paragraph.repeat(4)}</p></article>`); return;
+      }
       if (request.url.startsWith('/concurrent/')) {
         const name = request.url.split('/').at(-1);
         if (request.headers['sec-fetch-dest'] !== 'document') corpusFetches.set(name, (corpusFetches.get(name) || 0) + 1);
@@ -583,6 +592,27 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 
       console.log(`${extractor}: search collection → download → extraction → ZIP passed`);
     }
+    await deleteAllRows();
+    // Stop with work remaining, then finish with six blocked requests. Saved
+    // documents are complete even when a later explicit retry fails again.
+    const resumeURLs = ['good', 'pause', 'later', ...Array.from({ length: 6 }, (_, i) => `failed${i}`)].map(name => `${pdfOrigin}/resume/${name}`);
+    await page.fill('#urls', resumeURLs.join('\n')); await page.click('#start');
+    const resumeDeadline = Date.now() + 10000;
+    while (!resumeFetches.has('pause') && Date.now() < resumeDeadline) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(resumeFetches.has('pause'), true);
+    await page.click('#stop');
+    await page.waitForFunction(() => !document.querySelector('#urls').disabled && document.querySelector('#status').textContent.startsWith('Stopped.'));
+    assert.equal(await page.locator('#start').innerText(), 'Resume downloads');
+    assert.equal(await page.locator('#export-guidance').isVisible(), false);
+    assert.equal(await page.locator('#export').isDisabled(), false);
+    await page.click('#start'); await waitForFinished();
+    assert.equal(await page.locator('#start').innerText(), 'Retry failed downloads');
+    assert.equal(await page.locator('#export-guidance').isVisible(), true);
+    await page.click('#start'); await waitForFinished();
+    assert.equal(await page.locator('#start').innerText(), 'Retry failed downloads');
+    assert.equal(resumeFetches.get('good'), 1); assert.equal(resumeFetches.get('pause'), 2); assert.equal(resumeFetches.get('later'), 1);
+    for (let i = 0; i < 6; i++) assert.equal(resumeFetches.get(`failed${i}`), 2);
+    console.log('Stopped runs suppress export readiness; explicit retries fetch only failed requests.');
     await deleteAllRows();
     // Hold one real download open while the user edits and recovers other URLs.
     const concurrentURLs = ['good', 'failed', 'upload', 'blocked', 'queued'].map(name => `${pdfOrigin}/concurrent/${name}`);

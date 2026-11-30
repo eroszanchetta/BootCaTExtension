@@ -1,4 +1,5 @@
 // @ts-check
+import { hasCompletedDownload, planDownloads } from './download-plan.js';
 import { parseURLs, filenameFor } from './core.js';
 import { fileLimit } from './settings.js';
 import { hasLanguageWarning } from './language-detection.js';
@@ -98,18 +99,8 @@ export function createDownloadController(
         }
         const saved = await storage.loadWorkspace(session.projectId);
         session.state.batch = saved.batch;
-        const complete = new Set(
-          saved.entries
-            .filter(
-              (entry) =>
-                entry.doc &&
-                ['downloaded', 'captured'].includes(entry.record.outcome) &&
-                (entry.doc?.editRevision > 0 || !entry.record.processingIncomplete),
-            )
-            .map((entry) => entry.url),
-        );
         const queueRevision = saved.deleteRevision?.value || 0,
-          urls = parsed.urls.filter((url) => !complete.has(url)),
+          urls = planDownloads(parsed.urls, saved.entries).pending,
           extractor = saved.draft.extractor;
         if (!urls.length) {
           ui.status.textContent =
@@ -155,12 +146,7 @@ export function createDownloadController(
             async () => {
               if (session.stopping || session.resetting) return;
               const target = await storage.readDownloadTarget(session.projectId, url);
-              if (
-                target.deletedVersion > queueRevision ||
-                (target.entry?.doc &&
-                  ['downloaded', 'captured'].includes(target.entry.record.outcome) &&
-                  (target.entry.doc.editRevision > 0 || !target.entry.record.processingIncomplete))
-              ) {
+              if (target.deletedVersion > queueRevision || hasCompletedDownload(target.entry)) {
                 if (target.entry) remember(target.entry, { keepPreview: true });
                 return;
               }
