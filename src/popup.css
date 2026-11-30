@@ -3,11 +3,11 @@
 html { width: 360px; max-width: 100%; overflow-x: hidden; scroll-behavior: auto; scroll-padding-top: 0; }
 body { width: 360px; max-width: 100%; min-width: 0; margin: 0; font: 14px/1.45 system-ui, sans-serif; overflow-wrap: anywhere; }
 main { width: 100%; min-width: 0; max-width: none; margin: 0; padding: 20px 22px; }
-.popup-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-.popup-brand img { flex: 0 0 48px; }
-.popup-brand .badge { font-size: 14px; }
-.popup-brand img { display: block; }
-#workspace { display: block; width: 100%; margin-top: 10px; padding: 12px 16px; font-size: 14px; }
+.popup-header { display: flex; align-items: center; gap: 12px; }
+.popup-brand { display: inline-flex; flex: 0 0 48px; border-radius: 4px; }
+.popup-brand img { display: block; object-fit: contain; }
+#workspace { flex: 1; min-width: 0; margin: 0; padding: 12px 16px; font-size: 14px; }
+footer { margin-top: 18px; padding: 10px 0 0; border-top: 1px solid #c4d8e7; }
 .popup-action { margin-top: 20px; }
 .popup-action button { width: auto; max-width: 100%; padding: 8px 12px; font-size: 13px; }
 h3 { margin: 0 0 10px; font-size: 15px; line-height: 1.35; }
@@ -41,5 +41,4 @@ p { margin: 10px 0; font-size: 14px; }
 #floating-position { padding: 7px; font-size: 13px; }
 #controls-feedback:empty { display: none; }
 
-.popup-brand img { object-fit: contain; }
 #collection-choices button { padding: 8px 10px; font-size: 13px; }

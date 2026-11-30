@@ -12,7 +12,7 @@ test('package.json is the release setting and npm lockfile bookkeeping stays ali
   }
 });
 
-for (const namespace of ['chrome', 'browser']) test(`${namespace}: badges and metadata read the installed manifest, retaining nonzero patch versions`, () => {
+for (const namespace of ['chrome', 'browser']) test(`${namespace}: version displays and metadata read the installed manifest, retaining nonzero patch versions`, () => {
   const previous = globalThis.document, badge = { textContent: '' }; let version = '2.0.0';
   globalThis.document = { getElementById: id => id === 'app-version' ? badge : null };
   globalThis[namespace] = { runtime: { getManifest: () => ({ version }) } };
