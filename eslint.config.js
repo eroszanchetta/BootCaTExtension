@@ -63,6 +63,7 @@ export default [
       'src/workspace-*.js',
       'src/document-renderer.js',
       'src/download-controller.js',
+      'src/download-plan.js',
       'src/recovery-controller.js',
       'src/contracts.js',
       'scripts/package-source.mjs',

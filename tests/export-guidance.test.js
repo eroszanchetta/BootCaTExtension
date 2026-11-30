@@ -34,7 +34,7 @@ test('export guidance covers processing, partial success, navigation, inclusion 
     assert.equal(app.get('go-to-export').hidden, true); assert.equal(app.get('export-guidance-issues').hidden, true);
     const reopened = await workspace('guidance'); assert.equal(reopened.get('export-guidance-title').textContent, 'Your corpus download has started.');
     await reopened.input('urls', 'https://example.org/good\nhttps://example.org/new');
-    assert.equal(reopened.get('export-guidance-title').textContent, 'Your corpus is ready to export.'); assert.equal(reopened.get('go-to-export').hidden, false);
+    assert.equal(reopened.get('export-guidance').hidden, true, 'new unfinished URLs must not be announced as ready');
   } finally { release(); delete globalThis.indexedDB; }
 });
 test('failed export keeps the ready prompt and never announces a successful download', async () => {

@@ -15,6 +15,7 @@
   "files": [
     "src/contracts.js",
     "src/download-controller.js",
+    "src/download-plan.js",
     "src/corpus-selection.js",
     "src/operation-feedback.js",
     "src/search-engines/google.js",
