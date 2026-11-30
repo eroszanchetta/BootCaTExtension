@@ -142,6 +142,9 @@ export function initWorkspace({
 
   const documentImportMessages = new Map(),
     pendingResolutions = new Map();
+  const feedbackSender = crypto.randomUUID(),
+    seenCaptureFeedback = new Set();
+  let feedbackRevision = 0;
   const rows = new Map(),
     controls = new Map(),
     documentJobs = new Map(),
@@ -572,6 +575,7 @@ export function initWorkspace({
   }
   function documentImportMessage(url, message, tone = 'hint') {
     if (session.resetting) return;
+    feedbackRevision++;
     // A new message replaces the previous operation's reveal action, including
     // one deferred behind an editor or native file picker.
     session.recoveryFeedback?.begin();
@@ -732,13 +736,47 @@ export function initWorkspace({
     session.projectTabsUI?.refresh();
     session.portableUI?.refresh?.();
   }
-  async function notifyWorkspace() {
+  async function notifyWorkspace({ captureFeedback } = {}) {
     if (session.resetting || !ext.storage.local?.set) return;
     try {
       await ext.storage.local.set({
-        workspaceRevision: { projectId: session.projectId, revision: crypto.randomUUID() },
+        workspaceRevision: {
+          projectId: session.projectId,
+          revision: crypto.randomUUID(),
+          sender: feedbackSender,
+          ...(captureFeedback ? { captureFeedback } : {}),
+        },
       });
     } catch {}
+  }
+  async function receiveCaptureFeedback(outcome) {
+    if (
+      !outcome?.captureId ||
+      seenCaptureFeedback.has(outcome.captureId) ||
+      !session.ready ||
+      session.running ||
+      session.resetting
+    )
+      return;
+    if (!['success', 'warning'].includes(outcome.tone) || typeof outcome.message !== 'string')
+      return;
+    const revision = ++feedbackRevision;
+    const { entry } = await storage.readDownloadTarget(session.projectId, outcome.url);
+    if (
+      session.resetting ||
+      revision !== feedbackRevision ||
+      !entry?.doc ||
+      entry.doc.captureId !== outcome.captureId ||
+      entry.doc.filename !== outcome.filename ||
+      (entry.doc.editRevision || 0) !== outcome.editRevision ||
+      entry.doc.extraction.languageCheck?.checkedAt !== outcome.checkedAt ||
+      needsAttention(entry) !== (outcome.tone === 'warning')
+    )
+      return;
+    seenCaptureFeedback.add(outcome.captureId);
+    remember(entry, { keepPreview: true, feedback: false });
+    documentImportMessage(entry.url, outcome.message, outcome.tone);
+    session.recoveryFeedback?.show({ url: entry.url, tone: outcome.tone });
   }
   async function applyProjectOptionsFeedback() {
     const saved = await storage.loadWorkspace(session.projectId);
@@ -939,6 +977,7 @@ export function initWorkspace({
   ui['recheck-language'].addEventListener('click', () =>
     work(async () => {
       pendingResolutions.clear();
+      feedbackRevision++;
       session.recoveryFeedback?.begin({ clearHighlights: true });
       clearDocumentFeedback();
       await flushWrites();
@@ -989,13 +1028,15 @@ export function initWorkspace({
       if (id === 'urls') warnURLs();
     });
   }
-  ext.storage.onChanged.addListener((changes, area) => {
+  ext.storage.onChanged.addListener(async (changes, area) => {
     if (area !== 'local' || session.resetting) return;
     if (changes[SETTINGS_KEY]) loadSettings().catch(report);
     if (changes.captureRevision) importSavedPages();
-    if (changes.workspaceRevision?.newValue?.projectId === session.projectId) {
-      if (changes.workspaceRevision.newValue.reason === 'corpus-options')
-        applyProjectOptionsFeedback().catch(report);
+    const update = changes.workspaceRevision?.newValue;
+    if (update?.projectId && update.projectId === session.projectId) {
+      if (update.captureFeedback && update.sender !== feedbackSender)
+        await receiveCaptureFeedback(update.captureFeedback).catch(report);
+      if (update.reason === 'corpus-options') applyProjectOptionsFeedback().catch(report);
       else refreshActivity();
     }
   });

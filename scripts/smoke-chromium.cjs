@@ -658,6 +658,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.locator('#document-import-feedback').waitFor({ state: 'visible' });
     await page.locator('#show-imported-document').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#text-review-dialog').evaluate(dialog => dialog.open), true);
+    await parallelWorkspace.waitForFunction(() => document.querySelector('#document-import-status').textContent === 'Download recovered' && !document.querySelector('#document-import-feedback').hidden);
     await page.click('#text-review-save');
     await page.waitForFunction(() => document.querySelector('#text-review-status').textContent.startsWith('Text saved'));
     await closeTextReview(); await openIssues();

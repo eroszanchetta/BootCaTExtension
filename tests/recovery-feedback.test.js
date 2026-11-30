@@ -329,3 +329,101 @@ test('passive reassessment and external deletion remove stale row feedback witho
     delete globalThis.indexedDB;
   }
 });
+
+test('a capture committed by another workspace reports once during a blocked download, and stale capture receipts cannot return', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  const release = deferred();
+  let active;
+  try {
+    const id = 'remote-capture-feedback',
+      url = 'https://example.org/remote-capture';
+    await storage.ensureStoredProject(id);
+    await storage.saveFailure(id, { url, outcome: 'error', error: '403' });
+    const events = [],
+      feedback = [];
+    let config;
+    const owner = await workspace(id, {
+      navigator: { locks: navigator.locks },
+      onWorkspaceRevision: (value) => events.push(value),
+    });
+    const receiver = await workspace(id, {
+      navigator: { locks: navigator.locks },
+      onRecoveryFeedback: (value) => feedback.push(value),
+      onRecoveryFeedbackInit: (value) => {
+        config = value;
+      },
+      fetch: async (value) => {
+        await release.promise;
+        return {
+          bytes: new Uint8Array([1]),
+          contentType: 'text/html',
+          finalURL: value,
+          status: 200,
+        };
+      },
+    });
+    await receiver.input('urls', 'https://example.org/blocked\n' + url);
+    active = receiver.click('start');
+    await waitFor(() => receiver.fetched.length === 1);
+    await savePage(
+      { id: 'remote-capture-id', url, html: '<p>Recovered in the other window</p>' },
+      id,
+    );
+    await owner.notify({ captureRevision: { newValue: 'capture' } });
+    const event = events.find((value) => value.captureFeedback);
+    assert.ok(event, 'the owning window publishes the committed capture outcome');
+    await receiver.notify({ workspaceRevision: { newValue: event } });
+    assert.equal(receiver.state().downloading, true);
+    assert.equal(receiver.get('document-import-status').textContent, 'Download recovered');
+    assert.equal(feedback.at(-1).url, url);
+    assert.equal(feedback.length, 1);
+    config.onAcknowledged(feedback[0]);
+    await receiver.notify({ workspaceRevision: { newValue: event } });
+    await receiver.focus();
+    assert.equal(receiver.get('document-import-feedback').hidden, true);
+    assert.equal(
+      feedback.length,
+      1,
+      'duplicate events and passive refresh cannot replay an acknowledged capture',
+    );
+    const current = (await storage.readDownloadTarget(id, url)).entry;
+    await storage.saveEditedText(
+      id,
+      url,
+      { filename: current.doc.filename, revision: 0 },
+      'Later manual text',
+      { ...current.doc.extraction, text: undefined, textSource: 'manual', characters: 17 },
+    );
+    const laterFeedback = [],
+      later = await workspace(id, { onRecoveryFeedback: (value) => laterFeedback.push(value) });
+    await later.notify({ workspaceRevision: { newValue: event } });
+    assert.equal(later.get('document-import-status').textContent, '');
+    assert.equal(laterFeedback.length, 0, 'an old capture event cannot describe newer text');
+    await later.reset();
+    await later.notify({ workspaceRevision: { newValue: event } });
+    assert.equal(laterFeedback.length, 0, 'project teardown rejects the old capture event');
+  } finally {
+    release.resolve();
+    await active;
+    delete globalThis.indexedDB;
+  }
+});
+
+test('an inactive workspace ignores unrelated storage changes and removed workspace notices', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    const app = await workspace(null);
+    await app.notify({ captureRevision: { newValue: 'other-project' } });
+    await app.notify({ workspaceRevision: { oldValue: { projectId: 'closed-project' } } });
+    await app.notify({
+      workspaceRevision: {
+        newValue: { projectId: 'other-project', captureFeedback: { captureId: 'old' } },
+      },
+    });
+    assert.equal(app.state().ready, false);
+    assert.equal(app.get('document-import-status').textContent, '');
+    assert.match(app.get('status').textContent, /No active project/);
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});

@@ -212,6 +212,19 @@ export function createRecoveryController(
               documentImportMessage(url, outcome.message, outcome.tone);
               session.recoveryFeedback?.show({ url, tone: outcome.tone });
             }
+            // Another workspace can own the capture lock. Deliver this committed
+            // outcome there too, without replaying it on later metadata refreshes.
+            await notifyWorkspace({
+              captureFeedback: {
+                url,
+                captureId: entry.doc.captureId,
+                filename: entry.doc.filename,
+                editRevision: entry.doc.editRevision || 0,
+                checkedAt: entry.doc.extraction.languageCheck?.checkedAt,
+                message: session.documentImportStatus.message,
+                tone: session.documentImportStatus.tone,
+              },
+            });
             await removeSavedPage(page);
             count++;
           },

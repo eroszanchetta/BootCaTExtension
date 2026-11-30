@@ -63,6 +63,13 @@ transient messages/actions; highlights may finish their normal lifetime. Saved
 originals, text, provenance and audit records are untouched. Passive metadata
 refreshes do not replay messages, and invalidated/deleted rows lose stale feedback.
 
+When another workspace wins the capture lock, its committed outcome travels in
+the existing `workspaceRevision` notification. Receivers verify the current
+capture ID, original filename, text-edit revision and language-check timestamp
+before presenting it. Each window consumes a capture outcome once. This is a
+transient event: startup/passive restore never reads it back, and it is not part
+of project archives or document provenance.
+
 The public workspace regression tests cover blocked downloads with capture,
 local-file and manual-text outcomes, grouped rechecks and acknowledgement cleanup.
 `recovery-reveal.test.js` covers deferred/missing/replaced targets, repeated Show,
