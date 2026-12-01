@@ -1,9 +1,10 @@
+import { beginWorkspaceNavigation } from './ui-effects.js';
 import { openWorkspaceSection } from './workspace-sections.js';
 import { getExtensionAPI } from './extension-api.js';
 import { SEARCH_TABS_KEY } from './project-search-tabs.js';
 export function initProjectTabsUI({ getProjectId, onState = () => {} }) {
   const ext = getExtensionAPI(), el = id => document.getElementById(id);
-  let collectingBatchId = null, opening = false, timer;
+  let collectingBatchId = null, opening = false, timer, stillCurrent = () => false;
   let destroyed = false, revision = 0, state = { count: 0, batch: null };
   function render() {
     const batch = state.batch;
@@ -24,7 +25,7 @@ export function initProjectTabsUI({ getProjectId, onState = () => {} }) {
     el('project-tab-detail-summary').textContent = `${batch.processed} of ${batch.total} tab${batch.total === 1 ? '' : 's'} processed; ${batch.leftOpen} left open; ${batch.skipped} skipped.`;
     if (collectingBatchId && batch.id === collectingBatchId && !batch.running) {
       collectingBatchId = null;
-      if (!state.count && batch.total > 0 && batch.closed === batch.total && batch.saved === batch.total && batch.processed === batch.total && !batch.leftOpen && !batch.skipped && !batch.stopped && !batch.stopping && !batch.interrupted) {
+      if (stillCurrent() && !state.count && batch.total > 0 && batch.closed === batch.total && batch.saved === batch.total && batch.processed === batch.total && !batch.leftOpen && !batch.skipped && !batch.stopped && !batch.stopping && !batch.interrupted) {
         openWorkspaceSection('review-section');
         openWorkspaceSection('urls-section', { scroll: true });
       }
@@ -44,6 +45,7 @@ export function initProjectTabsUI({ getProjectId, onState = () => {} }) {
     } catch (error) { if (!destroyed && request === revision) { el('project-tab-status').textContent = error.message; onState({ ...state, ready: false }); } }
   }
   async function action(type, loadedOnly = false) {
+    if (type === 'collect-project-search-tabs') stillCurrent = beginWorkspaceNavigation();
     el('collect-project-tabs').disabled = true;
     if (type === 'stop-project-search-tabs') { collectingBatchId = null; el('stop-project-tabs').disabled = true; }
     try {

@@ -1,26 +1,18 @@
-import { createUIEffects, revealTarget } from './ui-effects.js';
+import { createUIEffects, beginWorkspaceNavigation, queueWorkspaceReveal } from './ui-effects.js';
 
 const controllers = new WeakMap();
-function effectsFor(root) {
-  if (!controllers.has(root)) controllers.set(root, createUIEffects());
-  return controllers.get(root);
-}
 const sectionIds = ['project-section', 'seeds-section', 'search-section', 'urls-section', 'review-section'];
 export function openWorkspaceSection(id, { scroll = false } = {}) {
   const section = document.getElementById(id);
   const panel = section?.querySelector('details.workspace-panel');
   if (panel) {
     panel.open = true;
-    if (scroll) {
-      // Let disclosure layout and the sticky menu's ResizeObserver settle first.
-      // Automatic collection navigation must not be interrupted by another
-      // smooth scroll when closed tabs restore focus to the workspace.
-      effectsFor(document).afterLayout(() => { if (panel.open) revealTarget(section); });
-    }
+    if (scroll) queueWorkspaceReveal(() => panel.open && section);
   }
 }
 export function initWorkspaceSections() {
   controllers.get(document)?.destroy();
+  beginWorkspaceNavigation();
   const root = document, effects = createUIEffects(); controllers.set(root, effects);
   // The icon menu can wrap; keep anchored sections below its actual height.
   if (typeof ResizeObserver === 'function') {
@@ -36,9 +28,25 @@ export function initWorkspaceSections() {
   }
   for (const panel of document.querySelectorAll('details[data-default-collapsed]')) panel.open = false;
   for (const link of document.querySelectorAll('a[href^="#"]')) {
-    effects.listen(link, 'click', () => openWorkspaceSection(link.getAttribute('href').slice(1)));
+    if (!sectionIds.includes(link.getAttribute('href').slice(1)) || link.id === 'download-feedback-export') continue;
+    effects.listen(link, 'click', event => {
+      const id = link.getAttribute('href').slice(1);
+      if (id === 'project-section' && link.id === 'download-feedback-link') return;
+      if (event?.defaultPrevented || event?.metaKey || event?.ctrlKey || event?.altKey || event?.shiftKey) return;
+      const target = root.getElementById(id);
+      if (!target) return;
+      event?.preventDefault();
+      if (root.defaultView?.location.hash !== '#' + id) root.defaultView?.history.pushState(null, '', '#' + id);
+      openWorkspaceSection(id);
+      queueWorkspaceReveal(() => target, { focus: link.classList?.contains('skip-link') });
+    });
   }
-  return { destroy() { effects.destroy(); if (controllers.get(root) === effects) controllers.delete(root); } };
+  if (root.defaultView) effects.listen(root.defaultView, 'hashchange', () => {
+    const id = root.defaultView.location.hash.slice(1);
+    if (sectionIds.includes(id)) openWorkspaceSection(id, { scroll: true });
+    else beginWorkspaceNavigation(root);
+  });
+  return { destroy() { effects.destroy(); if (controllers.get(root) === effects) { beginWorkspaceNavigation(root); controllers.delete(root); } } };
 }
 
 export function setProjectSectionState(active) {
@@ -47,6 +55,5 @@ export function setProjectSectionState(active) {
 }
 
 export function scrollWorkspaceTarget(id) {
-  const target = document.getElementById(id);
-  effectsFor(document).afterLayout(() => revealTarget(target));
+  queueWorkspaceReveal(() => document.getElementById(id));
 }

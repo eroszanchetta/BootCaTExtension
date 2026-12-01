@@ -47,7 +47,10 @@ select, input { width: 100%; padding: 10px; border: 1px solid #7697ad; border-ra
 summary { cursor: pointer; }
 @media (max-width: 600px) { :root { --workspace-padding: 12px; } main { margin: 24px auto; padding: 0 var(--workspace-padding); } section { padding: 20px; } }
 
-html { scroll-behavior: smooth; scroll-padding-top: 112px; }
+html { scroll-padding-top: 112px; }
+html:has(.workspace-header) { scrollbar-gutter: stable; }
+html:has(dialog:modal) { overflow: hidden; }
+dialog:modal { overscroll-behavior: contain; }
 section { scroll-margin-top: 112px; }
 .topbar { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid #c4d8e7; background: linear-gradient(110deg, #0087ba, #96c2dc); }
 .topbar-inner { max-width: var(--workspace-width); margin: auto; padding: 10px var(--workspace-padding); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -67,7 +70,6 @@ nav a:hover { background: #c7ddeb; }
   nav a { padding: 6px 8px; font-size: .8rem; }
   html { scroll-padding-top: 150px; } section { scroll-margin-top: 150px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
 .project-controls { display: flex; gap: 12px; align-items: center; }
 .project-controls input { flex: 1; min-width: 0; }

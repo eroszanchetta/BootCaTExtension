@@ -574,7 +574,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       if (await projectPanel.evaluate(panel => panel.open)) await page.locator('#project-section .workspace-panel > summary').click();
       await page.locator('#go-to-export').click();
       assert.equal(await projectPanel.evaluate(panel => panel.open), true);
-      assert.equal(await page.locator('#export').evaluate(button => button === document.activeElement), true);
+      await page.waitForFunction(() => document.getElementById('export') === document.activeElement);
       await page.locator('nav a[href="#review-section"]').click();
       await search.goto('https://corpus.test/article');
       assert.equal((await page.evaluate(tabId => (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'get-page-corpus-state', tabId }), tabId)).saved, true, 'batch downloads count as already saved');
@@ -1142,7 +1142,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const exportButtonColor = await page.locator('#export').evaluate(button=>getComputedStyle(button).backgroundColor);
     await page.locator('#download-feedback-link').click();
     assert.equal(await page.locator('#export').evaluate(button=>getComputedStyle(button).backgroundColor),exportButtonColor);
-    assert.equal(await page.locator('#export').evaluate(button=>button===document.activeElement),true);
+    await page.waitForFunction(() => document.getElementById('export') === document.activeElement);
     assert.equal(await page.locator('#export-focus-area').evaluate(area=>area.classList.contains('export-highlight')),true);
     const exportArea = await page.locator('#export-focus-area').evaluate(area=>({area:area.getBoundingClientRect().width,button:area.querySelector('button').getBoundingClientRect().width,project:document.querySelector('#project-section').getBoundingClientRect().width}));
     assert.ok(exportArea.area>exportArea.button && exportArea.area<=exportArea.button+24 && exportArea.area<exportArea.project/2);

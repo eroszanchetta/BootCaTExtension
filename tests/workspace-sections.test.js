@@ -12,7 +12,7 @@ test('workspace sections collapse on initialization; navigation and download act
   globalThis.document = { getElementById: id => panels.has(id) ? { querySelector: () => panels.get(id), scrollIntoView(options) { assert.equal(panels.get(id).open, true, 'expand before scrolling'); scrolled.push([id, options.block]); } } : null, querySelectorAll: selector => selector === 'details[data-default-collapsed]' ? [options] : links };
   try {
     initWorkspaceSections(); assert.ok([...panels.entries()].every(([id, panel]) => panel.open === (id === 'project-section'))); assert.equal(options.open, false);
-    links[2].click(); assert.equal(panels.get('search-section').open, true);
+    links[2].click(); scrolled.length = 0; assert.equal(panels.get('search-section').open, true);
     assert.equal(panels.get('urls-section').open, false);
     assert.deepEqual(scrolled, []);
     openWorkspaceSection('review-section', { scroll: true });
@@ -26,7 +26,7 @@ test('workspace sections collapse on initialization; navigation and download act
 });
 
 
-test('automatic navigation waits for layout and uses a non-animated scroll; closing the panel cancels it', () => {
+test('automatic navigation waits for layout and uses an immediate scroll when motion preference is unavailable; closing the panel cancels it', () => {
   const previous = { document: globalThis.document, frame: globalThis.requestAnimationFrame };
   const frames = [], scrolls = [], panel = { open: false };
   globalThis.document = { getElementById: () => ({ querySelector: () => panel, scrollIntoView: options => scrolls.push(options) }) };
@@ -35,7 +35,7 @@ test('automatic navigation waits for layout and uses a non-animated scroll; clos
     openWorkspaceSection('urls-section', { scroll: true });
     assert.equal(panel.open, true); assert.equal(scrolls.length, 0);
     frames.shift()(); assert.equal(scrolls.length, 0);
-    frames.shift()(); assert.deepEqual(scrolls, [{ block: 'start', behavior: 'instant' }]);
+    frames.shift()(); assert.deepEqual(scrolls, [{ block: 'start', inline: 'nearest', behavior: 'instant' }]);
     openWorkspaceSection('urls-section', { scroll: true }); panel.open = false;
     frames.shift()(); frames.shift()(); assert.equal(scrolls.length, 1);
   } finally {

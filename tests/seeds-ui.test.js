@@ -27,7 +27,7 @@ function fixture(options = {}) {
   const get = id => elements.get(id) || (elements.set(id, new Element()), elements.get(id));
   get('engine').value = 'google';
   const context = vm.createContext({
-    DEFAULT_SETTINGS, searchLanguageFilter, setTimeout, clearTimeout, queryKey, queryPlan, openWorkspaceSection() {}, scrollWorkspaceTarget(id) { options.onScroll?.(id); }, combinationCount, SEARCH_FILE_TYPES, DEFAULT_EXCLUDED_SITES, normalizeSearchFilters,
+    beginWorkspaceNavigation: () => () => true, DEFAULT_SETTINGS, searchLanguageFilter, setTimeout, clearTimeout, queryKey, queryPlan, openWorkspaceSection() {}, scrollWorkspaceTarget(id) { options.onScroll?.(id); }, combinationCount, SEARCH_FILE_TYPES, DEFAULT_EXCLUDED_SITES, normalizeSearchFilters,
     document: { getElementById: get, createElement: () => new Element(), createElementNS: () => new Element() },
     confirmAction: async ({ message }) => { confirmations.push(message); return options.confirm ? options.confirm(message) : confirmed; },
     getExtensionAPI: () => ({ runtime: { sendMessage: async message => message.type === 'get-project-search-tabs' ? (options.stateReply ? options.stateReply(stateReply()) : stateReply()) : options.saveDefaults ? options.saveDefaults(message) : { ok: true } }, tabs: { create: async value => { if (options.open) await options.open(value, opened.length); opened.push(value); } } }),

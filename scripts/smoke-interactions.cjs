@@ -27,10 +27,13 @@ async function pages(run) {
         await page.goto(origin + '/interactions.html');
         await page.evaluate(async () => {
           const { initRecoveryFeedback } = await import('/src/recovery-feedback.js');
+          const { beginWorkspaceNavigation } = await import('/src/ui-effects.js');
           const { initWorkspaceSections, openWorkspaceSection } = await import('/src/workspace-sections.js');
           const { initExportReveal } = await import('/src/export-reveal.js');
           const { dialogDecision } = await import('/src/dialog-session.js');
           window.sections = initWorkspaceSections();
+          window.navigate = openWorkspaceSection;
+          window.cancelReveal = beginWorkspaceNavigation;
           window.rows = new Map(['a', 'b'].map(key => [key, document.getElementById('row-' + key)]));
           window.reveals = [];
           for (const row of rows.values()) row.scrollIntoView = options => reveals.push({ id: row.id, options });
@@ -79,12 +82,66 @@ const scenarios = [
     assert.equal(await page.locator('#row-a td').evaluate(td => getComputedStyle(td).animationName), 'none');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'typing');
     await page.evaluate(() => exportReveal.show());
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'export');
+    await page.waitForFunction(() => document.activeElement.id === 'export');
+    assert.equal(await page.evaluate(() => reveals.at(-1).options.behavior), 'instant');
     assert.equal(await page.locator('#export-focus-area').evaluate(el => el.classList.contains('export-highlight')), true);
     await page.waitForFunction(() => !document.getElementById('export-focus-area').classList.contains('export-highlight') && !rows.get('a').classList.contains('recovery-success'));
     await page.evaluate(() => { exportReveal.show(); exportReveal.show(); exportReveal.destroy(); exportReveal.show(); });
     assert.equal(await page.locator('#export-focus-area').evaluate(el => el.classList.contains('export-highlight')), false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }) },
+  { name: 'smooth-navigation-replacement-and-modal-wheel', run: () => pages(async page => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => {
+      navigate('review-section', { scroll: true });
+      navigate('project-section', { scroll: true });
+    });
+    await page.waitForFunction(() => document.querySelector('#project-section').getBoundingClientRect().top < 170);
+    await page.evaluate(() => {
+      document.querySelector('#editor').showModal();
+      feedback.show({ url: 'a', tone: 'success' });
+      navigate('project-section', { scroll: true });
+      document.querySelector('#editor').close();
+    });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.deepEqual(await page.evaluate(() => reveals), [], 'new navigation replaces a deferred recovery reveal');
+    await page.evaluate(() => feedback.show({ url: 'b', tone: 'success' }));
+    await page.waitForFunction(() => reveals.length === 1);
+
+    await page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      navigate('review-section', { scroll: true });
+    });
+    await page.waitForFunction(() => scrollY > 0 && document.querySelector('#review-section').getBoundingClientRect().top > 250, null, { polling: 'raf' });
+    const stoppedAt = await page.evaluate(() => { cancelReveal(); return scrollY; });
+    await page.waitForTimeout(600);
+    assert.ok(Math.abs(await page.evaluate(() => scrollY) - stoppedAt) <= 1, 'cancel stops an in-progress scroll');
+
+    const before = await page.evaluate(() => {
+      scrollTo({ top: 400, behavior: 'instant' });
+      const dialog = document.querySelector('#editor');
+      dialog.style.cssText = 'height: 200px; width: 280px; overflow: auto;';
+      dialog.querySelector('form').style.minHeight = '1000px';
+      const position = scrollY;
+      dialog.showModal();
+      return position;
+    });
+    await page.mouse.move(10, 250);
+    await page.mouse.wheel(0, 400);
+    const editor = page.locator('#editor');
+    const box = await editor.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 400);
+    await page.waitForFunction(() => document.querySelector('#editor').scrollTop > 0);
+    await editor.evaluate(dialog => { dialog.scrollTop = dialog.scrollHeight; });
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => scrollY), before, 'wheel input outside and at the dialog edge stays off the workspace');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => scrollY), before, 'closing the dialog preserves position');
+    await page.mouse.move(10, 250);
+    await page.mouse.wheel(0, 400);
+    await page.waitForFunction(y => scrollY > y, before);
   }) },
   { name: 'dialog-keyboard-decisions-and-focus-restoration', run: () => pages(async page => {
     await page.evaluate(() => {

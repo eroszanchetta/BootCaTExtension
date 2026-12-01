@@ -546,13 +546,18 @@ const assert = require('node:assert/strict');
                 if (value.batch && !value.batch.running) document.querySelector('#query-summary').textContent = 'Query status updated. '.repeat(100);
               } });
               globalThis.finishCollectionTest = () => { current = final; changed({ [SEARCH_TABS_KEY]: {} }, 'session'); };
-              document.querySelector('#urls-section .workspace-panel').open = false;
+              const urls = document.querySelector('#urls-section');
+              globalThis.collectionReveals = 0;
+              urls.scrollIntoView = options => {
+                collectionReveals++;
+                Element.prototype.scrollIntoView.call(urls, options);
+              };
+              urls.querySelector('.workspace-panel').open = false;
               document.querySelector('#review-section .workspace-panel').open = false;
               document.querySelector('#search-section .workspace-panel').open = true;
               document.querySelector('#search-section').scrollIntoView({ behavior: 'instant' });
             }, outcome);
             await workspace.waitForFunction(() => !document.querySelector('#collect-project-tabs').disabled);
-            const before = await workspace.evaluate(() => scrollY);
             await workspace.locator('#collect-project-tabs').evaluate(button => button.click());
             await workspace.evaluate(() => finishCollectionTest());
             await workspace.waitForFunction(() => document.querySelector('#project-tab-status').textContent.startsWith('Finished.') || document.querySelector('#project-tab-status').textContent.startsWith('Stopped.'));
@@ -563,20 +568,14 @@ const assert = require('node:assert/strict');
                   urls.getBoundingClientRect().top >= bar.bottom && (urls.getBoundingClientRect().top < bar.bottom + 80 ||
                    (document.scrollingElement.scrollHeight - innerHeight - scrollY < 3 && urls.getBoundingClientRect().top < innerHeight));
               });
-              // Move away first: re-scrolling to the same target is otherwise
-              // indistinguishable from no navigation. Firefox can round the
-              // anchored position by a pixel while disclosure layout settles.
-              await workspace.evaluate(() => window.scrollBy({ top: -100, behavior: 'instant' }));
-              await workspace.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-              const y = await workspace.evaluate(() => scrollY);
               await workspace.evaluate(() => finishCollectionTest());
               await workspace.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-              assert.ok(Math.abs(await workspace.evaluate(() => scrollY) - y) <= 2, `${name}: collection refresh must not repeat navigation`);
+              assert.equal(await workspace.evaluate(() => collectionReveals), 1, `${name}: collection refresh must not repeat navigation`);
               assert.doesNotMatch(await workspace.locator('#project-tab-status').innerText(), /0 left open|0 skipped/);
               assert.equal(await workspace.locator('.collection-details').evaluate(panel => panel.open), false);
             } else {
               assert.equal(await workspace.locator('#urls-section .workspace-panel').evaluate(panel => panel.open), false);
-              assert.ok(Math.abs(await workspace.evaluate(() => scrollY) - before) <= 2, `${name}: partial/stopped collection stays for review`);
+              assert.equal(await workspace.evaluate(() => collectionReveals), 0, `${name}: partial/stopped collection stays for review`);
             }
             await workspace.evaluate(() => collectionTest.destroy());
           }
