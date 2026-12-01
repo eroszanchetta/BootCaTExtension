@@ -82,7 +82,7 @@ The user clarified that **8/54 means eight documents downloaded out of 54 URLs**
 - Resume/reload/retry derives the display from saved project state. On retry, keep the same whole-list denominator and existing successful count; an unsuccessful repeat does not falsely increase the downloaded count. Track attempted/processed work separately where needed for receipts or internal progress.
 - Documents outside the URL list remain in the corpus but do not change this URL-list counter unless their URLs are added to that list.
 
-The floating bar and Build Corpus must use the same numbers. During an active run, the floating bar contains only the compact X/X counter, current URL and icon-only pause/resume control as appropriate to state. Give icon buttons accessible names/tooltips. Show the currently downloading/processing URL in the Build Corpus progress area too. Long URLs may be visually shortened but remain available in full.
+The floating bar and Build Corpus must use the same numbers. During an active run, the floating bar contains a compact Downloading X/X counter, a progress bar, the current URL and an icon-only pause/resume control as appropriate to state. Give icon buttons accessible names/tooltips. Show the currently downloading/processing URL in the Build Corpus progress area too. Long URLs may be visually shortened but remain available in full.
 
 ### Completion, issues and deletion
 

@@ -630,7 +630,6 @@ export function initWorkspace({
     // The full label remains available in the workspace; the floating
     // controls use the same guarded actions.
     document.getElementById('download-start-label').textContent = startLabel;
-    document.getElementById('download-resume-icon').hidden = startLabel !== 'Resume downloads';
     document.getElementById('download-stop-label').textContent = session.rechecking
       ? 'Stop recheck'
       : 'Pause';

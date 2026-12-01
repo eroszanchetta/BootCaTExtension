@@ -44,12 +44,15 @@ export function initDownloadFeedbackUI({
     const activeURL = running ? view?.localURL || current.currentURL || '' : '';
     onCurrentURL?.(activeURL);
     floating.hidden = !compact && !view?.total && !view?.hasHistory;
-    count.textContent = view
-      ? `${view.downloaded}/${view.total}`
-      : current
-        ? `${current.usable}/${current.total}`
-        : '';
-    count.setAttribute('aria-label', count.textContent + ' URLs downloaded');
+    const downloaded = view?.downloaded ?? current?.usable ?? 0;
+    const total = view?.total ?? current?.total ?? 0;
+    const progress = el('header-download-progress');
+    progress.max = Math.max(1, total);
+    progress.value = downloaded;
+    progress.hidden = !running || !total;
+    const label = `${downloaded}/${total}`;
+    count.textContent = current || view ? (running ? `Downloading ${label}` : label) : '';
+    count.setAttribute('aria-label', label + ' URLs downloaded');
     url.textContent = url.title = activeURL;
     pause.hidden = !running;
     pause.disabled = current?.phase === 'stopping' || !view?.canPause(current?.runId);

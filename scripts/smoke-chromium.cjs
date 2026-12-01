@@ -627,13 +627,15 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     // Pause with work remaining, then finish with six blocked requests. Saved
     // documents are complete even when a later explicit retry fails again.
     const resumeURLs = ['good', 'pause', 'later', ...Array.from({ length: 6 }, (_, i) => `failed${i}`)].map(name => `${pdfOrigin}/resume/${name}`);
-    await setURLs(resumeURLs.join('\n')); await page.click('#start');
+    await setURLs(resumeURLs.join('\n'));
+    assert.equal(await page.locator('#download-play-icon').evaluate(img => img.complete && img.naturalWidth > 0), true);
+    await page.click('#start');
     const resumeDeadline = Date.now() + 10000;
     while (!resumeFetches.has('pause') && Date.now() < resumeDeadline) await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(resumeFetches.has('pause'), true);
     await page.waitForFunction(url => document.querySelector('#header-download-url').textContent === url &&
       document.querySelector('#download-current-url').textContent === url, resumeURLs[1]);
-    assert.equal(await page.locator('#header-download-count').innerText(), '1/9');
+    assert.equal(await page.locator('#header-download-count').innerText(), 'Downloading 1/9');
     assert.equal(await page.locator('#download-list-count').innerText(), '1/9 downloaded');
     await page.click('#floating-pause');
     await page.waitForFunction(() => !document.querySelector('#urls').disabled && document.querySelector('#status').textContent.startsWith('Paused.'));
@@ -659,7 +661,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const concurrentDeadline = Date.now() + 10000;
     while (!pendingCorpusResponses.has('blocked') && Date.now() < concurrentDeadline) await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(pendingCorpusResponses.has('blocked'), true, 'the delayed batch URL must begin downloading');
-    await page.waitForFunction(() => !document.querySelector('#download-feedback-strip').hidden && document.querySelector('#header-download-count').textContent === '1/5');
+    await page.waitForFunction(() => !document.querySelector('#download-feedback-strip').hidden && document.querySelector('#header-download-count').textContent === 'Downloading 1/5');
     assert.equal(await page.evaluate(async () => (globalThis.browser ?? chrome).action.getBadgeText({})), '…');
     await page.locator('nav a[href="#project-section"]').click();
     assert.equal(await page.locator('#download-feedback-strip').isVisible(), true, 'progress remains visible away from Build Corpus');
@@ -681,7 +683,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await parallelWorkspace.waitForFunction(() => !document.querySelector('#download-feedback-strip').hidden);
     assert.match(await parallelWorkspace.title(), /Downloads in progress/);
     assert.equal(await parallelWorkspace.locator('#floating-pause').isDisabled(), true);
-    assert.equal(await parallelWorkspace.locator('#header-download-count').innerText(), '1/5');
+    assert.equal(await parallelWorkspace.locator('#header-download-count').innerText(), 'Downloading 1/5');
     assert.equal(await parallelWorkspace.locator('#export').isDisabled(), true);
     await page.bringToFront();
     const goodRow = page.locator('#results tr').filter({ has: page.locator(`a[href="${concurrentURLs[0]}"]`) });
