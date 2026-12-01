@@ -1,9 +1,21 @@
+import { createTrashIcon } from './trash-icon.js';
 import { parseURLs } from './core.js';
 import { hasCompletedDownload } from './download-plan.js';
 import { needsAttention } from './document-assessment.js';
 
-export function initURLListUI({ root, input, edit, canEdit, canRemove, change, undo, report }) {
+export function initURLListUI({
+  root,
+  input,
+  edit,
+  canEdit,
+  canRemove,
+  change,
+  undo,
+  showDocument,
+  report,
+}) {
   const get = (id) => root.getElementById(id);
+  const scrollArea = get('url-list-scroll');
   const list = get('url-items'),
     dialog = get('url-editor'),
     field = get('url-editor-input');
@@ -79,20 +91,23 @@ export function initURLListUI({ root, input, edit, canEdit, canRemove, change, u
         return canRemove(url) ? 'Pending' : 'Pending or processing';
       });
       editButton.disabled = !canEdit();
-      undoButton.hidden = !undoAvailable;
-      undoButton.disabled = !!undoAvailable && !canRemove(undoAvailable);
+      scrollArea.hidden = !urls.length;
+      undoButton.disabled = !undoAvailable || !canRemove(undoAvailable);
       if (undoAvailable) undoButton.setAttribute('aria-label', 'Undo removal of ' + undoAvailable);
-      else undoButton.removeAttribute('aria-label');
+      else undoButton.setAttribute('aria-label', 'Undo URL removal');
       get('url-list-status').textContent = errors.length
         ? 'Open Edit URLs to fix invalid lines in the saved list.'
         : urls.length
           ? ''
           : 'Add URLs from search results or use Edit URLs.';
-      const state = JSON.stringify(urls.map((url, i) => [url, statuses[i], canRemove(url)]));
+      const state = JSON.stringify(
+        urls.map((url, i) => [url, statuses[i], canRemove(url), !!byURL.get(url)?.doc]),
+      );
       if (previousList === input.value && previousStatuses === state) return;
       previousList = input.value;
       previousStatuses = state;
-      const focusedURL = root.activeElement?.dataset?.removeUrl;
+      const focusedButton = root.activeElement?.dataset;
+      const focusedURL = focusedButton?.removeUrl || focusedButton?.showDocumentUrl;
       const fragment = root.createDocumentFragment();
       urls.forEach((url, index) => {
         const item = root.createElement('li'),
@@ -108,8 +123,9 @@ export function initURLListUI({ root, input, edit, canEdit, canRemove, change, u
         status.className = 'hint';
         const remove = root.createElement('button');
         remove.type = 'button';
-        remove.className = 'secondary';
-        remove.textContent = 'Remove';
+        remove.className = 'delete-button';
+        remove.title = 'Remove URL';
+        remove.append(createTrashIcon(root));
         remove.dataset.removeUrl = url;
         remove.setAttribute('aria-label', 'Remove URL ' + url);
         remove.disabled = !canRemove(url);
@@ -120,21 +136,40 @@ export function initURLListUI({ root, input, edit, canEdit, canRemove, change, u
               const replacement = [...list.querySelectorAll('button')].find(
                 (button) => button.dataset.removeUrl === url,
               );
-              const target = replacement || (!undoButton.hidden ? undoButton : editButton);
+              const target = replacement || (!undoButton.disabled ? undoButton : editButton);
               target.focus({ preventScroll: true });
             }
           } catch (error) {
             report(error);
           }
         });
-        contents.append(link, status, remove);
+        const actions = root.createElement('div');
+        actions.className = 'url-item-actions';
+        const show = root.createElement('button');
+        show.type = 'button';
+        show.className = 'secondary url-icon-button';
+        show.title = 'Show document';
+        show.setAttribute('aria-label', 'Show document for ' + url);
+        show.dataset.showDocumentUrl = url;
+        show.disabled = !byURL.get(url)?.doc;
+        const icon = root.createElement('img');
+        icon.src = 'icons/goto_file.svg';
+        icon.alt = '';
+        show.append(icon);
+        show.addEventListener('click', () => showDocument(url));
+        actions.append(show, remove);
+        contents.append(link, status, actions);
         item.append(contents);
         fragment.append(item);
       });
       list.replaceChildren(fragment);
       if (focusedURL) {
         const target = [...list.querySelectorAll('button')].find(
-          (button) => button.dataset.removeUrl === focusedURL && !button.disabled,
+          (button) =>
+            !button.disabled &&
+            (focusedButton.removeUrl
+              ? button.dataset.removeUrl === focusedURL
+              : button.dataset.showDocumentUrl === focusedURL),
         );
         (target || (undoAvailable && !undoButton.disabled ? undoButton : editButton)).focus({
           preventScroll: true,

@@ -231,11 +231,16 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.click('#cancel-url-edit');
     assert.equal(await page.locator('#url-items li').count(), 0);
     await setURLs('https://one.test/\nhttps://two.test/');
+    assert.equal(await page.locator('#undo-url-removal').isVisible(), true);
+    assert.equal(await page.locator('#undo-url-removal').isDisabled(), true);
+    assert.equal(await page.locator('#url-items li').first().getByRole('button', { name: /Show document/ }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: 'Remove URL https://one.test/' }).getAttribute('title'), 'Remove URL');
     await page.getByRole('button', { name: 'Remove URL https://one.test/' }).click();
     await page.waitForFunction(() => document.querySelectorAll('#url-items li').length === 1);
     assert.equal(await page.locator('#confirmation-dialog[open]').count(), 0);
     await page.click('#undo-url-removal');
     await page.waitForFunction(() => document.querySelectorAll('#url-items li').length === 2);
+    assert.equal(await page.locator('#undo-url-removal').isDisabled(), true);
     assert.deepEqual(await page.locator('#url-items a').allTextContents(), ['https://one.test/', 'https://two.test/']);
     await setURLs('');
     let cancelUnload = false;
@@ -926,6 +931,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(recapture.ok, true);
     const recoveredURL = page.locator('#url-items li').filter({ hasText: 'https://corpus.test/blocked' });
     await recoveredURL.getByText('Downloaded', { exact: true }).waitFor();
+    const showDocument = recoveredURL.getByRole('button', { name: /Show document/ });
+    assert.equal(await showDocument.getAttribute('title'), 'Show document');
+    assert.equal(await showDocument.locator('img').evaluate(img => img.complete && img.naturalWidth > 0), true);
+    await page.locator('#review-section > details, #documents-section').evaluateAll(panels => panels.forEach(panel => panel.open = false));
+    await showDocument.click();
+    await page.waitForFunction(() => document.activeElement === document.querySelector('#results .preview-button'));
+    assert.equal(await page.locator('#documents-section').evaluate(panel => panel.open), true);
     await recoveredURL.getByRole('button', { name: /Remove URL/ }).click();
     await page.locator('#confirmation-dialog[open]').waitFor();
     assert.match(await page.locator('#confirmation-message').innerText(), /already been downloaded/);
@@ -936,7 +948,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.click('#confirmation-accept');
     await recoveredURL.waitFor({ state: 'detached' });
     assert.equal(await page.locator('#results tr').count(), 0);
-    assert.equal(await page.locator('#undo-url-removal').isVisible(), false);
+    assert.equal(await page.locator('#undo-url-removal').isVisible(), true);
+    assert.equal(await page.locator('#undo-url-removal').isDisabled(), true);
     await setURLs('https://corpus.test/blocked');
     await page.locator('#url-items li').getByText('Pending', { exact: true }).waitFor();
     console.log('Automatic failed URL recovery, inert UTF-8 snapshots and inbox consumption passed.');
@@ -1400,6 +1413,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await waitForSavedDraft();
     assert.match(await page.locator('#urls-warning').innerText(), /501 URLs/);
     assert.equal(await page.locator('#urls-counter').innerText(), '501 URLs');
+    const scrollArea = page.getByRole('region', { name: 'Project URLs' });
+    const bounds = await scrollArea.evaluate(element => ({
+      height: element.clientHeight, contents: element.scrollHeight, overflow: getComputedStyle(element).overflowY,
+    }));
+    assert.equal(bounds.overflow, 'auto');
+    assert.ok(bounds.height > 100 && bounds.height <= 384 && bounds.contents > bounds.height, JSON.stringify(bounds));
     await page.reload(); await assertCollapsed(); await openPanels();
     await page.waitForFunction(() => document.querySelector('#urls').value.split('\n').length === 501 && !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
     assert.match(await page.locator('#urls-warning').innerText(), /501 URLs/);

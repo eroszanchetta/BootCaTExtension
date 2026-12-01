@@ -112,9 +112,9 @@
     <section id="urls-section" aria-labelledby="input-heading" tabindex="-1">
       <details class="workspace-panel"><summary><h2 id="input-heading">URLs</h2><span id="urls-counter" class="section-counter">0 URLs</span></summary><div class="panel-content">
       <input id="urls" type="hidden" disabled>
-      <div class="actions"><button id="edit-urls" type="button" class="secondary" disabled>Edit URLs</button><button id="undo-url-removal" type="button" class="secondary" hidden>Undo</button></div>
+      <div class="actions"><button id="edit-urls" type="button" class="secondary" disabled>Edit URLs</button><button id="undo-url-removal" type="button" class="secondary url-icon-button" aria-label="Undo URL removal" title="Undo URL removal" disabled><img src="icons/red_undo.svg" width="20" height="20" alt=""></button></div>
       <p id="url-list-status" class="hint" role="status"></p>
-      <ol id="url-items" aria-label="Project URLs"></ol>
+      <div id="url-list-scroll" role="region" aria-label="Project URLs" tabindex="0" hidden><ol id="url-items"></ol></div>
       <p id="urls-warning" class="hint performance-warning" role="status" aria-live="polite"></p>
 
       </div></details>
