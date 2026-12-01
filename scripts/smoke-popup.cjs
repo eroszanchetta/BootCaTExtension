@@ -92,6 +92,15 @@ const assert = require('node:assert/strict');
           assert.equal((await measure()).x, false, `${name}: ${scenario} initial narrow overflow`);
           await page.setViewportSize({ width: 360, height: 600 });
           assert.equal(await page.locator('#workspace').isVisible(), true);
+          if (scenario === 'page') {
+            for (const id of ['workspace', 'save-page']) {
+              const button = page.locator('#' + id);
+              const color = () => button.evaluate(node => getComputedStyle(node).backgroundColor);
+              const before = await color();
+              await button.hover();
+              assert.notEqual(await color(), before, `${name}: ${id} has a visible hover state`);
+            }
+          }
           for (const width of [360, 300, 240]) {
             await page.setViewportSize({ width, height: 600 });
             assert.equal((await measure()).x, false, `${name}: ${scenario} header overflow at ${width}px`);
@@ -937,8 +946,9 @@ const assert = require('node:assert/strict');
           await feedbackPage.setViewportSize({ width, height: 850 });
           await feedbackPage.evaluate(async () => { await feedbackSignal('start', { total: 2 }); await feedbackSignal('progress', { phase: 'extracting', currentURL: 'https://example.test/' + 'long-address/'.repeat(40) }); });
           assert.equal(await feedbackPage.locator('#dismiss-download-feedback').isVisible(),false);
-          assert.equal(await feedbackPage.locator('#header-download-count').innerText(), '0/2', `${name}: extraction still pending`);
+          assert.equal(await feedbackPage.locator('#header-download-count').innerText(), 'Downloading 0/2', `${name}: extraction still pending`);
           assert.equal(await feedbackPage.locator('#download-feedback-summary').isVisible(), false);
+          assert.deepEqual(await feedbackPage.locator('#header-download-progress').evaluate(bar => [bar.value, bar.max, bar.hidden]), [0, 2, false]);
           assert.match(await feedbackPage.locator('#header-download-url').getAttribute('title'), /^https:\/\/example.test\/long-address/);
           await feedbackPage.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
           await feedbackPage.waitForFunction(() => {

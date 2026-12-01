@@ -71,6 +71,7 @@ test('new content reveals sections without scrolling; duplicates, edits and init
     assert.equal(opened.length, 0, 'opening existing project does not reveal restored sections');
     await savePage({ id: 'capture', url: 'https://example.org/captured', html: '<p>Captured page</p>' }, 'reveal-content');
     await reopened.notify({ captureRevision: { newValue: 'capture' } });
+    await waitFor(() => reopened.get('urls').value.includes('https://example.org/captured'));
     assert.ok(opened.some(([id, options]) => id === 'review-section' && options === undefined)); opened.length = 0;
     const checkbox = reopened.get('results').children[0].children[0].children[0];
     checkbox.checked = false; await checkbox.handlers.change();
