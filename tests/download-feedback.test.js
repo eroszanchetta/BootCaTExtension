@@ -39,7 +39,7 @@ test('run identity fences stale completions; stopped and interrupted runs never 
   const f = fixture(); await f.service.sync();
   await f.send('start', { total: 3 });
   await f.send('finish', { state: 'stopped', processed: 1, cancelled: 1 });
-  assert.equal(f.action.text, 'STOP'); assert.match(f.action.title, /1 cancelled/);
+  assert.equal(f.action.text, 'Ⅱ'); assert.match(f.action.title, /1 cancelled/);
   await f.send('start', { total: 1, runId: 'next' });
   await f.send('finish', { state: 'finished', processed: 3, usable: 3 });
   assert.equal(f.local[DOWNLOAD_FEEDBACK_KEY].runId, 'next'); assert.equal(f.action.text, '…');
@@ -75,5 +75,5 @@ test('finished feedback follows current issues while keeping the original counts
   await f.send('start',{total:1}); await f.send('finish',{state:'finished',processed:1,usable:1});
   entries.current=[{doc:null}]; await f.service.sync(); assert.equal(f.action.text,'!');
   entries.current=[]; await f.service.sync(); assert.match(downloadSummary(f.local[DOWNLOAD_FEEDBACK_KEY]),/All issues resolved/);
-  await f.send('start',{total:2}); await f.send('finish',{state:'stopped',processed:1,cancelled:1}); await f.service.sync(); assert.equal(f.action.text,'STOP');
+  await f.send('start',{total:2}); await f.send('finish',{state:'stopped',processed:1,cancelled:1}); await f.service.sync(); assert.equal(f.action.text,'Ⅱ');
 });

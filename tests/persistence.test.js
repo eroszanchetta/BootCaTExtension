@@ -117,7 +117,7 @@ test('unfinished work resumes without fetching completed pages and lists above 5
   await storage.saveDraft('one', { urls: url + '\nhttps://example.org/1' });
   await storage.saveBatch('one', { state: 'running', total: 2, processed: 1 });
   const app = await workspace('one');
-  assert.equal(app.get('start').textContent, 'Resume downloads');
+  assert.equal(app.get('download-start-label').textContent, 'Resume downloads');
   await app.click('start'); assert.deepEqual(app.fetched, ['https://example.org/1']);
   await app.input('urls', Array.from({ length: 501 }, (_, i) => `https://large.test/${i}`).join('\n'));
   assert.match(app.get('urls-warning').textContent, /501 URLs/); assert.equal(app.get('start').disabled, false);
@@ -177,7 +177,7 @@ test('storage quota failures stop processing while preserving completed pages an
   assert.equal((await storage.loadWorkspace('one')).entries.length, 1);
   const restored = await workspace('one');
   assert.equal(restored.get('results').children.length, 1);
-  assert.equal(restored.get('start').textContent, 'Resume downloads');
+  assert.equal(restored.get('download-start-label').textContent, 'Resume downloads');
   await restored.click('start'); assert.deepEqual(restored.fetched, ['https://quota.test/two']);
 });
 

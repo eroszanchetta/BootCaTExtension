@@ -69,6 +69,7 @@ export function initWorkspace({
     downloading: false,
     importing: false,
     stopping: false,
+    rechecking: false,
     resetting: false,
     controller: null,
     projectId: undefined,
@@ -579,7 +580,7 @@ export function initWorkspace({
     projectUI.refreshControls?.();
     if (session.portableUI?.isSaved?.()) document.getElementById('save-project').disabled = true;
     renderExportGuidance();
-    ui.progress.hidden = !isBatchActive();
+
     const batch = isBatchActive(),
       exclusive = session.running || session.remoteActivity.exclusive || session.portableBusy;
     const idle = session.ready && !exclusive && !batch && !session.importing && !hasDocumentWork();
@@ -616,7 +617,7 @@ export function initWorkspace({
       batch ||
       hasDocumentWork() ||
       !session.entries.some((entry) => entry.doc?.extraction.status === 'ok');
-    ui.start.textContent =
+    const startLabel =
       idle && plan.retryOnly
         ? 'Retry failed downloads'
         : !exclusive &&
@@ -626,6 +627,17 @@ export function initWorkspace({
             pending
           ? 'Resume downloads'
           : 'Download URLs';
+    // The full label remains available in the workspace; the floating
+    // controls use the same guarded actions.
+    document.getElementById('download-start-label').textContent = startLabel;
+    document.getElementById('download-resume-icon').hidden = startLabel !== 'Resume downloads';
+    document.getElementById('download-stop-label').textContent = session.rechecking
+      ? 'Stop recheck'
+      : 'Pause';
+    document.getElementById('download-pause-icon').hidden = session.rechecking;
+    ui.stop.disabled = session.rechecking ? session.stopping : !downloads.canPause();
+    if (session.downloadFeedbackUI?.refresh) session.downloadFeedbackUI.refresh();
+    else renderDownloadProgress();
     session.textReview?.refreshControls();
     for (const [url, items] of controls) {
       const busy = !session.ready || isDocumentBusy(url);
@@ -641,6 +653,35 @@ export function initWorkspace({
       session.remoteActivity.batch && !session.downloading
         ? 'Downloads are running in another BootCaT window. You can work on completed documents here.'
         : '';
+  }
+  function getDownloadView() {
+    const { urls } = parseURLs(ui.urls.value);
+    const plan = planDownloads(urls, session.entries);
+    return {
+      total: urls.length,
+      hasHistory: !!session.state?.batch.startedAt,
+      downloaded: urls.length - plan.pending.length,
+      failed: plan.failed.length,
+      active: isBatchActive(),
+      localURL: downloads.currentURL(),
+      canPause: downloads.canPause,
+      canResume: !ui.start.disabled && plan.unfinished.length > 0,
+    };
+  }
+  function renderDownloadProgress(remoteURL = '') {
+    const { total, hasHistory, downloaded, failed, active, localURL } = getDownloadView();
+    const count = document.getElementById('download-list-count');
+    const label =
+      total || hasHistory
+        ? `${downloaded}/${total} downloaded${failed ? ` · ${failed} failed` : ''}`
+        : '';
+    if (count.textContent !== label) count.textContent = label;
+    const url = document.getElementById('download-current-url');
+    url.textContent = localURL || remoteURL;
+    url.hidden = !url.textContent;
+    ui.progress.max = Math.max(1, total);
+    ui.progress.value = downloaded;
+    ui.progress.hidden = !active || !total;
   }
   function updateCounts() {
     const problems = session.entries.filter(needsAttention).length;
@@ -661,8 +702,8 @@ export function initWorkspace({
       ? `${included.reduce((sum, entry) => sum + entry.doc.extraction.characters, 0).toLocaleString()} characters included.`
       : '';
     renderExportGuidance();
-    if (!isBatchActive() && /^(Finished|Stopped)\./.test(ui.status.textContent))
-      ui.status.textContent = completionMessage(ui.status.textContent.startsWith('Stopped'));
+    if (!isBatchActive() && /^Finished\./.test(ui.status.textContent))
+      ui.status.textContent = completionMessage(false);
   }
   function renderExportGuidance() {
     session.downloadFeedbackUI?.refresh?.();
@@ -731,7 +772,7 @@ export function initWorkspace({
   });
 
   function completionMessage(stopped) {
-    return stopped ? 'Stopped. You can resume downloads.' : 'Finished.';
+    return stopped ? 'Paused. You can resume downloads.' : 'Finished.';
   }
   function clearPreview() {
     session.textReview?.clear();
@@ -898,14 +939,14 @@ export function initWorkspace({
     renderEntries();
     const selected = session.entries.find((entry) => entry.url === session.previewURL)?.doc;
     if (session.previewURL && selected?.filename !== session.previewFilename) clearPreview();
-    ui.progress.max = Math.max(1, session.state.batch.total);
-    ui.progress.value = session.state.batch.processed;
     ui.status.textContent =
       session.state.batch.state === 'running'
         ? 'Saved project restored. An interrupted download can be resumed with Resume downloads. Completed pages will be skipped.'
         : session.state.batch.state === 'idle'
           ? ''
-          : session.state.batch.lastStatus;
+          : session.state.batch.state === 'stopped'
+            ? completionMessage(true)
+            : session.state.batch.lastStatus;
     await refreshExportState(saved);
     updateCounts();
     warnURLs();
@@ -1039,7 +1080,7 @@ export function initWorkspace({
   async function documentWork(
     url,
     task,
-    { wait = false, propagate = false, inclusion = false } = {},
+    { wait = false, propagate = false, inclusion = false, signal } = {},
   ) {
     if (!session.ready || session.resetting || session.running || (!wait && isDocumentBusy(url)))
       return false;
@@ -1058,12 +1099,13 @@ export function initWorkspace({
           await task();
           succeeded = true;
         },
-        { wait },
+        { wait, signal },
       );
-      if (!executed && !session.resetting)
+      if (!executed && !session.resetting && !signal?.aborted)
         ui['saved-status'].textContent =
           'This document is being processed in another BootCaT window. Please try again when it finishes.';
     } catch (error) {
+      if (signal?.aborted && error === signal.reason) return false;
       if (propagate) throw error;
       report(error);
     } finally {
@@ -1131,11 +1173,13 @@ export function initWorkspace({
     return executed;
   }
   ui.stop.addEventListener('click', () => {
+    if (!session.rechecking) {
+      downloads.pause();
+      return;
+    }
     session.stopping = true;
-    downloads.publish('download-feedback-progress', { phase: 'stopping' });
-    session.controller?.abort();
-    ui.stop.disabled = true;
-    ui.status.textContent = 'Stopping…';
+    updateControls();
+    ui['language-status'].textContent = 'Stopping recheck…';
   });
   ui['project-language'].addEventListener('change', () =>
     work(async () => {
@@ -1157,7 +1201,8 @@ export function initWorkspace({
       const saved = await storage.loadWorkspace(session.projectId),
         documents = saved.entries.filter((entry) => entry.doc?.extraction.status === 'ok');
       session.stopping = false;
-      ui.stop.disabled = false;
+      session.rechecking = true;
+      updateControls();
       let checked = 0;
       try {
         for (const entry of documents) {
@@ -1187,7 +1232,8 @@ export function initWorkspace({
         ui['language-status'].textContent =
           `${session.stopping ? 'Stopped. ' : ''}${checked} of ${documents.length} saved texts rechecked. No documents were downloaded again.`;
       } finally {
-        ui.stop.disabled = true;
+        session.rechecking = false;
+        updateControls();
       }
     }),
   );
@@ -1351,11 +1397,16 @@ export function initWorkspace({
       session.downloadFeedbackUI = initDownloadFeedbackUI({
         getProjectId: () => session.projectId,
         onExport: goToExport,
+        getDownloadView,
+        onCurrentURL: renderDownloadProgress,
+        onPause: downloads.pause,
+        onResume: downloads.start,
         getCorpusState: () => ({
           included: session.entries.filter(
             (entry) => !needsAttention(entry) && entry.doc.extraction.included,
           ).length,
           exportSaved: isCorpusExportSaved(),
+          exportReady: !ui.export.disabled && !downloadPlan().unfinished.length,
         }),
       });
       session.engineDefaultUI = initEngineDefaultUI({ getProjectId: () => session.projectId });

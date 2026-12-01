@@ -10,16 +10,16 @@ export function downloadSummary(value) {
   for (const [key, label] of [['failed', 'failed'], ['cancelled', 'cancelled'], ['flagged', 'language warning'], ['skipped', 'skipped']]) {
     if (value[key]) counts.push(`${value[key]} ${label}${key === 'flagged' && value[key] !== 1 ? 's' : ''}`);
   }
-  const heading = value.state === 'running' ? value.phase === 'stopping' ? 'Stopping…' : value.processed === value.total ? 'Finishing…' : `${value.phase === 'extracting' ? 'Extracting text' : 'Downloading'} ${Math.min(value.processed + 1, value.total)} of ${value.total}…`
-    : value.state === 'stopped' ? 'Stopped.' : value.state === 'interrupted' ? 'Interrupted. Completed pages remain saved.' : feedbackIssues(value) ? 'Finished with issues.' : 'Finished.';
+  const heading = value.state === 'running' ? value.phase === 'stopping' ? 'Pausing…' : value.processed === value.total ? 'Finishing…' : `${value.phase === 'extracting' ? 'Extracting text' : 'Downloading'} ${Math.min(value.processed + 1, value.total)} of ${value.total}…`
+    : value.state === 'stopped' ? 'Paused.' : value.state === 'interrupted' ? 'Interrupted. Completed pages remain saved.' : feedbackIssues(value) ? 'Finished with issues.' : 'Finished.';
   return `${heading} ${counts.join(' · ')}.`;
 }
 export function feedbackAppearance(value) {
   if (!value || value.acknowledged) return { badge: '', title: DEFAULT_ACTION_TITLE, tabTitle: 'BootCaT · Corpus workspace', tone: 'idle' };
-  if (value.state === 'running') return { badge: '…', title: `BootCaT: ${downloadSummary(value)}`, tabTitle: `${value.processed}/${value.total} processed · BootCaT`, color: '#007aa6', tone: 'running' };
+  if (value.state === 'running') return { badge: '…', title: `BootCaT: ${downloadSummary(value)}`, tabTitle: value.phase === 'stopping' ? 'Pausing downloads · BootCaT' : 'Downloads in progress · BootCaT', color: '#007aa6', tone: 'running' };
   const issue = feedbackIssues(value) > 0 || value.state !== 'finished';
-  return { badge: value.state === 'stopped' ? 'STOP' : issue ? '!' : '✓', title: `BootCaT: ${downloadSummary(value)}`,
-    tabTitle: `${value.state === 'stopped' ? 'Downloads stopped' : value.state === 'interrupted' ? 'Downloads interrupted' : issue ? 'Finished with issues' : 'Downloads finished'} · BootCaT`, color: issue ? '#8a4b00' : '#166534', tone: issue ? 'attention' : 'finished' };
+  return { badge: value.state === 'stopped' ? 'Ⅱ' : issue ? '!' : '✓', title: `BootCaT: ${downloadSummary(value)}`,
+    tabTitle: `${value.state === 'stopped' ? 'Downloads paused' : value.state === 'interrupted' ? 'Downloads interrupted' : issue ? 'Finished with issues' : 'Downloads finished'} · BootCaT`, color: issue ? '#8a4b00' : '#166534', tone: issue ? 'attention' : 'finished' };
 }
 function counters(input, total) {
   const fields = ['processed', 'usable', 'failed', 'cancelled', 'flagged', 'skipped'];
@@ -58,7 +58,7 @@ export function createDownloadFeedback({ ext, getProject, serialize, getEntries 
     const project = await getProject();
     if (!project || value?.projectId !== project.id) value = null;
     if (value?.state === 'running' && await batchActive(project.id) === false) {
-      value = { ...value, state: 'interrupted', phase: null };
+      value = { ...value, state: 'interrupted', phase: null, currentURL: '' };
       await ext.storage.local.set({ [DOWNLOAD_FEEDBACK_KEY]: value });
     }
     const current = await reconcile(value);
@@ -75,7 +75,7 @@ export function createDownloadFeedback({ ext, getProject, serialize, getEntries 
       let value = (await ext.storage.local.get(DOWNLOAD_FEEDBACK_KEY))[DOWNLOAD_FEEDBACK_KEY];
       if (message.type === 'download-feedback-start') {
         if (typeof message.runId !== 'string' || !message.runId || !Number.isSafeInteger(message.total) || message.total < 1) throw new Error('Invalid download run.');
-        value = { projectId: project.id, runId: message.runId, total: message.total, ...counters({}, message.total), state: 'running', phase: 'downloading', acknowledged: false, ...(Number.isInteger(message.ownerTabId) ? { ownerTabId: message.ownerTabId } : {}) };
+        value = { projectId: project.id, runId: message.runId, total: message.total, ...counters({}, message.total), state: 'running', phase: 'downloading', currentURL: '', acknowledged: false, ...(Number.isInteger(message.ownerTabId) ? { ownerTabId: message.ownerTabId } : {}) };
       } else {
         if (!value || value.projectId !== project.id || value.runId !== message.runId) return { feedback: null };
         if (message.type === 'download-feedback-dismiss') {
@@ -89,7 +89,7 @@ export function createDownloadFeedback({ ext, getProject, serialize, getEntries 
           if (message.type === 'download-feedback-finish' && !terminal.has(state)) throw new Error('Invalid download outcome.');
           if (state === 'finished' && counts.processed !== value.total) throw new Error('The download queue is not finished.');
           if (state === 'running' && !['downloading', 'extracting', 'stopping'].includes(message.phase)) throw new Error('Invalid download phase.');
-          value = { ...value, ...counts, state, phase: state === 'running' ? message.phase : null };
+          value = { ...value, ...counts, state, phase: state === 'running' ? message.phase : null, currentURL: state === 'running' && typeof message.currentURL === 'string' ? message.currentURL : '' };
         }
       }
       value = await reconcile(value);

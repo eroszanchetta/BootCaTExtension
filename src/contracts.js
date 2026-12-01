@@ -42,7 +42,7 @@
  * @property {{param: string, values: Record<string,string>}} [languageFilter]
  */
 /** @typedef {{id: string, label: string, mime: string, mimes: string[], extensions: string[], family: 'binary'|'web', importable: boolean, searchable?: boolean, matches?: (bytes: Uint8Array) => boolean|Promise<boolean>, matchesResponse: (bytes: Uint8Array, mime: string) => boolean}} DocumentFormat */
-/** @typedef {{type: 'download-feedback-start'|'download-feedback-progress'|'download-feedback-finish', projectId: string, runId: string, ownerTabId?: number, total: number, processed: number, usable: number, failed: number, cancelled: number, flagged: number, skipped: number, phase?: 'downloading'|'extracting'|'stopping', state?: 'finished'|'stopped'|'interrupted'}} DownloadFeedbackMessage */
+/** @typedef {{type: 'download-feedback-start'|'download-feedback-progress'|'download-feedback-finish', projectId: string, runId: string, ownerTabId?: number, currentURL?: string, total: number, processed: number, usable: number, failed: number, cancelled: number, flagged: number, skipped: number, phase?: 'downloading'|'extracting'|'stopping', state?: 'finished'|'stopped'|'interrupted'}} DownloadFeedbackMessage */
 /** @typedef {{name: string, read: () => Promise<Blob>}} LazyExportFile */
 /** @typedef {{readOriginal: (name: string) => Promise<Blob|null>, readText: (url: string) => Promise<Blob|null>, readOriginalText: (url: string) => Promise<Blob|null>, readRawText: (url: string) => Promise<Blob|null>}} CorpusReaders */
 /** @typedef {{workspace: StoredWorkspace, project: Project, collections: object[], version: string, exportedAt: string}} CorpusExportInput */

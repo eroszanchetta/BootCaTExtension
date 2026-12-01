@@ -235,7 +235,15 @@ section { scroll-margin-top: 0; }
 .download-feedback-inner { max-width: var(--workspace-width); margin: auto; padding: 10px var(--workspace-padding); display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
 .download-feedback-content { flex: 1 1 350px; min-width: 0; }
 .download-feedback-content p { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
-.download-feedback-content progress { height: 8px; margin: 6px 0 0; }
+.download-floating-controls { min-width: 0; flex: 1 1 100%; display: flex; align-items: center; gap: .65rem; }
+.download-floating-controls button, #header-download-count { flex: none; }
+#header-download-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.download-current-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
+#download-current-url { overflow-wrap: anywhere; }
+#download-list-count:empty { display: none; }
+#start, #stop { display: inline-flex; align-items: center; gap: .4rem; }
+#download-resume-icon { filter: brightness(0) invert(1); }
+.download-icon-button img { display: block; }
 .download-feedback-inner a { color: inherit; font-size: .85rem; font-weight: 650; }
 .download-feedback-inner button { padding: 5px 10px; font-size: .85rem; }
 .download-feedback-strip[data-state="finished"] { background: #ecfdf3; border-color: #a6d7b5; color: #14532d; }
