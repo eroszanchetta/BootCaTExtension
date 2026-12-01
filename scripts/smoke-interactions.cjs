@@ -107,13 +107,12 @@ const scenarios = [
     assert.deepEqual(await page.evaluate(() => reveals), [], 'new navigation replaces a deferred recovery reveal');
     await page.evaluate(() => feedback.show({ url: 'b', tone: 'success' }));
     await page.waitForFunction(() => reveals.length === 1);
-    assert.equal(await page.evaluate(() => reveals[0].options.behavior), 'smooth');
 
     await page.evaluate(() => {
       window.scrollTo({ top: 0, behavior: 'instant' });
       navigate('review-section', { scroll: true });
     });
-    await page.waitForFunction(() => scrollY > 0 && document.querySelector('#review-section').getBoundingClientRect().top > 250);
+    await page.waitForFunction(() => scrollY > 0 && document.querySelector('#review-section').getBoundingClientRect().top > 250, null, { polling: 'raf' });
     const stoppedAt = await page.evaluate(() => { cancelReveal(); return scrollY; });
     await page.waitForTimeout(600);
     assert.ok(Math.abs(await page.evaluate(() => scrollY) - stoppedAt) <= 1, 'cancel stops an in-progress scroll');

@@ -93,20 +93,49 @@ export function queueWorkspaceReveal(getTarget, {
   beginWorkspaceNavigation(root);
   const viewport = root.defaultView ?? globalThis.window;
   const effects = createUIEffects({ clock });
-  let active = true, started = false, cancelLayout = () => {};
-  const scrollers = [];
+  let active = true, started = false, frame, cancelLayout = () => {};
   const blocked = () => isBlocked() || !!root.querySelector?.('dialog[open]');
   function cancel() {
     if (!active) return;
     active = false;
     effects.destroy();
+    if (frame !== undefined) clock.cancelAnimationFrame?.(frame);
     if (workspaceReveals.get(root) === cancel) workspaceReveals.delete(root);
-    if (started) {
-      for (const element of scrollers) {
-        element.scrollTo({ top: element.scrollTop, left: element.scrollLeft, behavior: 'instant' });
-      }
-      viewport.scrollTo({ top: viewport.scrollY, left: viewport.scrollX, behavior: 'instant' });
+  }
+  function scrollPositions(target) {
+    const scrollers = [root.scrollingElement];
+    for (let parent = target.parentElement; parent && parent !== root.scrollingElement; parent = parent.parentElement) {
+      const { overflowX, overflowY } = viewport.getComputedStyle(parent);
+      if (/auto|scroll|hidden|overlay/.test(overflowX + ' ' + overflowY)) scrollers.push(parent);
     }
+    return scrollers.filter(Boolean).map(element => ({
+      element, left: element.scrollLeft, top: element.scrollTop,
+    }));
+  }
+  function animate(positions) {
+    // Let the browser resolve alignment, nested scrollers and scroll padding.
+    // Rewind within the same frame so the first painted position is unchanged.
+    const moves = positions.map(({ element, left, top }) => ({
+      element, left, top, dx: element.scrollLeft - left, dy: element.scrollTop - top,
+    })).filter(({ dx, dy }) => dx || dy);
+    if (!moves.length) { cancel(); return; }
+    function position(progress) {
+      for (const { element, left, top, dx, dy } of moves) {
+        element.scrollTo({ left: left + dx * progress, top: top + dy * progress, behavior: 'instant' });
+      }
+    }
+    position(0);
+    let began;
+    function tick(time) {
+      if (!active) return;
+      if (blocked()) { cancel(); return; }
+      began ??= time;
+      const progress = Math.min(1, (time - began) / 280);
+      position(1 - (1 - progress) ** 3);
+      if (progress === 1) cancel();
+      else frame = clock.requestAnimationFrame(tick);
+    }
+    frame = clock.requestAnimationFrame(tick);
   }
   function flush() {
     if (!active || started || blocked()) return;
@@ -114,28 +143,28 @@ export function queueWorkspaceReveal(getTarget, {
     cancelLayout = effects.afterLayout(() => {
       if (blocked()) return;
       const target = getTarget();
-      const smooth = viewport?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+      if (!target || target.isConnected === false) { cancel(); return; }
+      const smooth = typeof clock.requestAnimationFrame === 'function' &&
+        viewport?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
       const offset = parseFloat(viewport?.getComputedStyle?.(root.documentElement).scrollPaddingTop) || 0;
-      const tooTall = target?.getBoundingClientRect?.().height > viewport?.innerHeight - offset;
-      started = !!smooth;
-      if (started) {
-        // scrollIntoView also moves nested scrollers, such as document tables.
-        for (let parent = target?.parentElement; parent && parent !== root.scrollingElement; parent = parent.parentElement) {
-          const { overflowX, overflowY } = viewport.getComputedStyle(parent);
-          if (/auto|scroll|hidden|overlay/.test(overflowX + ' ' + overflowY)) scrollers.push(parent);
-        }
-      }
-      if (!revealTarget(target, {
-        scroll: { block: tooTall ? 'start' : block, inline: 'nearest', behavior: smooth ? 'smooth' : 'instant' },
+      const tooTall = target.getBoundingClientRect?.().height > viewport?.innerHeight - offset;
+      const positions = smooth ? scrollPositions(target) : [];
+      started = true;
+      revealTarget(target, {
+        scroll: { block: tooTall ? 'start' : block, inline: 'nearest', behavior: 'instant' },
         focus,
-      })) { started = false; cancel(); return; }
-      if (!started) cancel();
+      });
+      if (smooth) animate(positions);
+      else cancel();
       onReveal(target);
     });
   }
   workspaceReveals.set(root, cancel);
   if (root.addEventListener) {
     effects.listen(root, 'close', flush, true);
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+      effects.listen(root, type, () => { if (started) cancel(); }, { capture: true, passive: true });
+    }
     effects.listen(root, 'beforetoggle', event => {
       if (started && event.target.localName === 'dialog' && event.newState === 'open') cancel();
     }, true);
