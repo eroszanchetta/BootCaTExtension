@@ -38,7 +38,7 @@ export function initSearchUI({ isRunning, seenCollectionIds = [], onChange = () 
     if (additions.length) input.value = input.value.trimEnd() + (input.value.trim() ? '\n' : '') + additions.join('\n');
     for (const id of pendingCollections) seenCollections.add(id);
     pending.clear(); pendingCollections.clear(); render();
-    onChange({ urls: input.value, seenCollections: [...seenCollections] });
+    onChange({ urls: input.value, seenCollections: [...seenCollections] }, additions);
   }
   function receive(saved, notify = false) {
     if (destroyed) return;

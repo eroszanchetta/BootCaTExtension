@@ -56,9 +56,13 @@ Acceptance: import/capture/recover while a different download is blocked; observ
 
 ## WP4 — Download experience
 
-### URL-list validation feedback
+### URL list and Edit URLs dialog
 
-Keep validation dynamic while the user edits the URL list, with a short delay after the latest input. Do not defer validation until Download URLs is clicked. When malformed URLs are present, give the URLs textarea a red border and show the warning immediately below it, with clear visual emphasis and an accessible association to the field. Move the malformed-URL warning out of the Download URLs area. Use concise messages with the original line number and entered value, for example: `Line 35: '$URL' is not a valid URL`. If several lines are invalid, identify each affected line. Present entered values as text. Clear the warning and invalid-field state when the entries are corrected; rapid edits or project changes must not leave stale feedback. Preserve the existing rules for accepted URLs and download eligibility.
+Start WP4 with the ordered URL list redesign. Show URLs as read-only rows with a status and a Remove button. Edit URLs opens a dialog with one URL per line for pasting, reordering and bulk edits. Validate after a short typing delay. Highlight the textarea in red and show accessible messages just below it, for example `Line 35: 'htps://example.org' is not a valid URL`. Prevent saving malformed lists. Cancel discards the draft.
+
+Associate each URL with its saved document using the canonical URL as its stable key. Preserve links when reordering. A manually captured or imported original appears as downloaded even when its text needs review. Add newly captured sources to the list automatically, reusing a matching row. Keep bidirectional reveal actions in WP5.
+
+Removing a URL with a saved document requires explicit confirmation and deletes that document, including its text and originals. Bulk saves use one confirmation for all saved documents removed by the edit. Replacing a URL is a removal plus an addition. A single row removal without a saved document is immediate and offers one-step Undo, restoring that URL at its previous position as pending. Removal updates list counts and prevents queued attempts or stale captures from restoring the entry. Deliberate re-adds and later captures are allowed.
 
 ### Pause/resume meaning
 
@@ -95,7 +99,7 @@ Acceptance: dynamic malformed-URL feedback after a short typing delay, correct l
 - Add brief visual emphasis to newly added/reviewed URLs and make the connection between URL entries and retrieved document rows clear in both directions. Provide a way to reveal the corresponding document from its URL entry and the corresponding URL from its document. Keep the original website URL available as a source link.
 - Begin with linked highlights/reveal actions. Review the concrete placement and click targets within WP5 before implementation; do not silently change the existing source hyperlink into an unrelated action or add a full graph/relationship visualizer.
 
-Acceptance: navigation animates on normal-motion settings and stays immediate under reduced motion; targets remain below the menu, keyboard focus is preserved appropriately, and old links work. URL/document associations survive duplicates, redirects, retries, manual recovery, row moves, deletion and reopening. Pending/failed URLs receive truthful states rather than opening a nonexistent document. Existing free-text URL entry remains usable.
+Acceptance: navigation animates on normal-motion settings and stays immediate under reduced motion; targets remain below the menu, keyboard focus is preserved appropriately, and old links work. URL/document associations survive duplicates, redirects, retries, manual recovery, row moves, deletion and reopening. Pending/failed URLs receive truthful states rather than opening a nonexistent document. The Edit URLs dialog remains usable for bulk text entry.
 
 ## WP6 — Meaning of manual intervention
 

@@ -111,9 +111,10 @@
     </section>
     <section id="urls-section" aria-labelledby="input-heading" tabindex="-1">
       <details class="workspace-panel"><summary><h2 id="input-heading">URLs</h2><span id="urls-counter" class="section-counter">0 URLs</span></summary><div class="panel-content">
-      <label for="urls">One URL per line. Collected search results appear here; you can also add URLs manually.</label>
-      <textarea id="urls" disabled spellcheck="false" placeholder="https://example.com/&#10;https://www.iana.org/help/example-domains"></textarea>
-      <p class="hint">Blank lines are ignored. Duplicates and URL fragments are removed. Large URL lists may take longer to process.</p>
+      <input id="urls" type="hidden" disabled>
+      <div class="actions"><button id="edit-urls" type="button" class="secondary" disabled>Edit URLs</button><button id="undo-url-removal" type="button" class="secondary" hidden>Undo</button></div>
+      <p id="url-list-status" class="hint" role="status"></p>
+      <ol id="url-items" aria-label="Project URLs"></ol>
       <p id="urls-warning" class="hint performance-warning" role="status" aria-live="polite"></p>
 
       </div></details>
@@ -148,6 +149,15 @@
     </section>
     <footer><span id="app-version">BootCaT</span> · Runs in your browser · <a href="about.html" target="_blank" rel="noopener noreferrer">About, privacy &amp; licence</a></footer>
   </main>
+  <dialog id="url-editor" aria-labelledby="url-editor-title">
+    <h2 id="url-editor-title">Edit URLs</h2>
+    <form id="url-editor-form">
+      <label for="url-editor-input">One HTTP or HTTPS URL per line</label>
+      <textarea id="url-editor-input" spellcheck="false" aria-describedby="url-editor-errors" placeholder="https://example.com/"></textarea>
+      <p id="url-editor-errors" role="status" aria-live="polite"></p>
+      <div class="actions"><button id="cancel-url-edit" type="button" class="secondary">Cancel</button><button id="save-url-edit" type="submit">Save URLs</button></div>
+    </form>
+  </dialog>
   <dialog id="text-review-dialog" aria-labelledby="preview-title" aria-describedby="preview-meta">
     <div class="text-review-header"><h2 id="preview-title">Document text</h2><button id="text-review-close" type="button" class="secondary" aria-label="Close text review" title="Close text review">✕</button></div>
     <a id="preview-source" class="hint" target="_blank" rel="noopener noreferrer"></a>

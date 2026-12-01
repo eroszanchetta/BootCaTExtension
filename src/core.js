@@ -25,8 +25,8 @@ export function parseURLs(text) {
       if (url.username || url.password) throw new Error("URLs containing passwords are not supported");
       url.hash = "";
       urls.add(url.href);
-    } catch (error) {
-      errors.push(`Line ${index + 1}: ${error.message}`);
+    } catch {
+      errors.push(`Line ${index + 1}: '${line.trim()}' is not a valid URL`);
     }
   });
   return { urls: [...urls], errors };

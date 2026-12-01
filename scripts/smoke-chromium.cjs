@@ -207,13 +207,37 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.fill('#excluded-sites', '');
     await page.waitForFunction(() => !document.querySelector('#urls').disabled);
     assert.equal(await page.inputValue('#urls'), '');
-    const examples = await page.locator('#urls').getAttribute('placeholder');
-    assert.ok(examples.includes('https://www.iana.org/help/example-domains'));
-    await page.focus('#urls');
-    assert.equal(await page.locator('#urls').evaluate(el => getComputedStyle(el, '::placeholder').color), 'rgba(0, 0, 0, 0)');
-    assert.equal(await page.inputValue('#urls'), '');
-    await page.locator('#urls-section summary').focus();
-    assert.notEqual(await page.locator('#urls').evaluate(el => getComputedStyle(el, '::placeholder').color), 'rgba(0, 0, 0, 0)');
+    const openURLEditor = async () => {
+      if (!(await page.locator('#urls-section > details').evaluate(panel => panel.open)))
+        await page.locator('#urls-section > details > summary').click();
+      await page.click('#edit-urls');
+    };
+    const setURLs = async value => {
+      await openURLEditor();
+      await page.fill('#url-editor-input', value);
+      await page.click('#save-url-edit');
+      await page.waitForFunction(() => !document.querySelector('#url-editor').open &&
+        (document.querySelector('#confirmation-dialog').open || !document.querySelector('#edit-urls').disabled));
+      if (await page.locator('#confirmation-dialog[open]').count()) {
+        await page.click('#confirmation-accept');
+        await page.waitForFunction(() => !document.querySelector('#edit-urls').disabled);
+      }
+    };
+    await openURLEditor();
+    await page.fill('#url-editor-input', 'https://one.test/\nhtps://two.test/');
+    await page.waitForFunction(() => document.querySelector('#url-editor-errors').textContent.includes("Line 2: 'htps://two.test/' is not a valid URL"));
+    assert.equal(await page.locator('#save-url-edit').isDisabled(), true);
+    assert.equal(await page.locator('#url-editor-input').getAttribute('aria-invalid'), 'true');
+    await page.click('#cancel-url-edit');
+    assert.equal(await page.locator('#url-items li').count(), 0);
+    await setURLs('https://one.test/\nhttps://two.test/');
+    await page.getByRole('button', { name: 'Remove URL https://one.test/' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('#url-items li').length === 1);
+    assert.equal(await page.locator('#confirmation-dialog[open]').count(), 0);
+    await page.click('#undo-url-removal');
+    await page.waitForFunction(() => document.querySelectorAll('#url-items li').length === 2);
+    assert.deepEqual(await page.locator('#url-items a').allTextContents(), ['https://one.test/', 'https://two.test/']);
+    await setURLs('');
     let cancelUnload = false;
     const dialogMessages = [];
     page.on('dialog', dialog => {
@@ -231,7 +255,9 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       await page.waitForFunction(id => {
         const section = document.getElementById(id), bar = document.querySelector('.topbar');
         const top = section.getBoundingClientRect().top, offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
-        return section.querySelector('.workspace-panel').open && top >= bar.getBoundingClientRect().bottom && Math.abs(top - offset) < 3;
+        const atEnd = document.scrollingElement.scrollHeight - innerHeight - scrollY < 3;
+        return section.querySelector('.workspace-panel').open && top >= bar.getBoundingClientRect().bottom &&
+          (Math.abs(top - offset) < 3 || (atEnd && top < innerHeight));
       }, id);
     }
     async function closeTextReview() {
@@ -286,7 +312,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.fill('#setting-minimumSeeds', '2');
     await page.fill('#setting-fileMiB', '55'); await page.fill('#setting-urlWarning', '2');
     await page.click('#settings-save'); await page.locator('#settings-dialog[open]').waitFor({ state: 'hidden' });
-    await page.fill('#urls', 'https://one.test\nhttps://two.test\nhttps://three.test');
+    await setURLs('https://one.test\nhttps://two.test\nhttps://three.test');
     await page.waitForFunction(() => document.querySelector('#urls-warning').textContent.includes('3 URLs'));
     assert.match(await page.locator('#download-limit-hint').innerText(), /55 MiB/);
     const settingsWindow = await context.newPage(); await settingsWindow.goto(origin + '/downloader.html');
@@ -298,7 +324,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await settingsWindow.click('#settings-reset'); await settingsWindow.click('#settings-save');
     await settingsWindow.locator('#settings-dialog[open]').waitFor({ state: 'hidden' });
     await page.waitForFunction(() => document.querySelector('#download-limit-hint').textContent.includes('50 MiB') && document.querySelector('#urls-warning').textContent === '');
-    await settingsWindow.close(); await page.fill('#urls', '');
+    await settingsWindow.close(); await setURLs('');
     const navNames = await page.locator('nav a').allTextContents();
     assert.equal(navNames.at(-2), 'Build Corpus'); assert.equal(await page.locator('#save-section').count(), 0); assert.equal(navNames.at(-1), 'Help');
     await page.locator('nav a[href="#project-section"]').click();
@@ -523,7 +549,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       if (extractor === 'defuddle') {
         await clickConfirmed('#review-lists .delete-button');
         await page.waitForFunction(() => !document.querySelector('#review-lists tbody tr') && !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
-        await page.fill('#urls', 'https://corpus.test/article');
+        await setURLs('https://corpus.test/article');
       }
       await page.click('#open-settings');
       await page.waitForFunction(()=>!document.querySelector('#project-corpus-settings-save').disabled);
@@ -596,7 +622,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     // Stop with work remaining, then finish with six blocked requests. Saved
     // documents are complete even when a later explicit retry fails again.
     const resumeURLs = ['good', 'pause', 'later', ...Array.from({ length: 6 }, (_, i) => `failed${i}`)].map(name => `${pdfOrigin}/resume/${name}`);
-    await page.fill('#urls', resumeURLs.join('\n')); await page.click('#start');
+    await setURLs(resumeURLs.join('\n')); await page.click('#start');
     const resumeDeadline = Date.now() + 10000;
     while (!resumeFetches.has('pause') && Date.now() < resumeDeadline) await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(resumeFetches.has('pause'), true);
@@ -616,7 +642,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await deleteAllRows();
     // Hold one real download open while the user edits and recovers other URLs.
     const concurrentURLs = ['good', 'failed', 'upload', 'blocked', 'queued'].map(name => `${pdfOrigin}/concurrent/${name}`);
-    await page.fill('#urls', concurrentURLs.join('\n')); await page.click('#start');
+    await setURLs(concurrentURLs.join('\n')); await page.click('#start');
     const concurrentDeadline = Date.now() + 10000;
     while (!pendingCorpusResponses.has('blocked') && Date.now() < concurrentDeadline) await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(pendingCorpusResponses.has('blocked'), true, 'the delayed batch URL must begin downloading');
@@ -715,7 +741,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await page.evaluate(async () => (globalThis.browser ?? chrome).action.getBadgeText({})), '');
     await parallelWorkspace.close(); await deleteAllRows();
     console.log('Concurrent text editing, cross-window activity, manual capture/import and recovered-URL skipping passed.');
-    await page.fill('#urls', 'https://corpus.test/document.pdf\nhttps://corpus.test/document.docx');
+    await setURLs('https://corpus.test/document.pdf\nhttps://corpus.test/document.docx');
     await page.click('#start');
     await waitForFinished();
     assert.match(await page.locator('#status').innerText(), /^Finished\.$/);
@@ -777,13 +803,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.match(await page.locator('#export-status').innerText(), /Project changed/);
     console.log('PDF/DOCX download, local extraction, preview and ZIP passed.');
     await deleteAllRows();
-    await page.fill('#urls', 'https://corpus.test/large.docx'); await page.click('#start');
+    await setURLs('https://corpus.test/large.docx'); await page.click('#start');
     await waitForFinished();
     assert.match(await page.locator('#status').innerText(), /^Finished\.$/);
     await page.click('#review-lists .preview-button');
     await page.waitForFunction(() => document.querySelector('#preview-text').value.length > 3 * 1024 * 1024 && document.querySelector('#preview-text').value.startsWith('Larger DOCX corpus text.'));
     await deleteAllRows();
-    await page.fill('#urls', 'https://corpus.test/wrapped.pdf');
+    await setURLs('https://corpus.test/wrapped.pdf');
     await page.click('#start');
     await waitForFinished();
     assert.match(await page.locator('#status').innerText(), /^Finished\.$/);
@@ -803,7 +829,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const rawZip = await readFile(rawPath); assert.ok(rawZip.includes(wrappedPDF));
     assert.ok(rawZip.includes(Buffer.from(rawPDF.name))); assert.ok(rawZip.includes(Buffer.from(rawPDF.text)));
     await deleteAllRows();
-    await page.fill('#urls', pdfOrigin + '/oversized.pdf'); await page.click('#start');
+    await setURLs(pdfOrigin + '/oversized.pdf'); await page.click('#start');
     await waitForFinished();
     assert.equal(await page.locator('#problem-results tr').count(), 1);
     assert.equal(await page.locator('#results tr').count(), 0);
@@ -816,7 +842,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await page.locator('#review-lists .import-document-button').count(), 0);
     await deleteAllRows();
     console.log('Large PDF batch download, layout cleanup, raw-text ZIP backup and explicit 50 MiB failure passed.');
-    await page.fill('#urls', 'https://corpus.test/empty.pdf');
+    await setURLs('https://corpus.test/empty.pdf');
     await page.click('#start');
     await waitForFinished();
     await openIssues();
@@ -844,7 +870,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     console.log('Manual text recovery from Details, corpus-row feedback and portable provenance/original preservation passed.');
 
     await deleteAllRows();
-    await page.fill('#urls', 'https://corpus.test/blocked');
+    await setURLs('https://corpus.test/blocked');
     await page.click('#start');
     await waitForFinished();
     assert.match(await page.locator('#status').innerText(), /^Finished\.$/);
@@ -896,8 +922,25 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await page.locator('#export').isDisabled(), true);
     assert.equal(await page.locator('#add-saved, #clear-saved').count(), 0);
     await page.waitForFunction(async () => (await (await import('./page-store.js')).readSavedPages()).length === 0);
+    const recapture = await page.evaluate(tabId => (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'save-page', tabId }), tabId);
+    assert.equal(recapture.ok, true);
+    const recoveredURL = page.locator('#url-items li').filter({ hasText: 'https://corpus.test/blocked' });
+    await recoveredURL.getByText('Downloaded', { exact: true }).waitFor();
+    await recoveredURL.getByRole('button', { name: /Remove URL/ }).click();
+    await page.locator('#confirmation-dialog[open]').waitFor();
+    assert.match(await page.locator('#confirmation-message').innerText(), /already been downloaded/);
+    await page.click('#confirmation-cancel');
+    assert.equal(await recoveredURL.count(), 1);
+    assert.equal(await page.locator('#results tr').count(), 1);
+    await recoveredURL.getByRole('button', { name: /Remove URL/ }).click();
+    await page.click('#confirmation-accept');
+    await recoveredURL.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#results tr').count(), 0);
+    assert.equal(await page.locator('#undo-url-removal').isVisible(), false);
+    await setURLs('https://corpus.test/blocked');
+    await page.locator('#url-items li').getByText('Pending', { exact: true }).waitFor();
     console.log('Automatic failed URL recovery, inert UTF-8 snapshots and inbox consumption passed.');
-    await page.fill('#urls', `${pdfOrigin}/session-document\n${pdfOrigin}/always-blocked.pdf`);
+    await setURLs(`${pdfOrigin}/session-document\n${pdfOrigin}/always-blocked.pdf`);
     await page.click('#start');
     await waitForFinished();
     assert.match(await page.locator('#status').innerText(), /^Finished\.$/);
@@ -944,7 +987,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     assert.equal(await page.locator('#document-import-feedback').isVisible(), false, 'passive refresh does not replay acknowledged recovery');
     assert.equal(await page.locator('#review-lists tbody tr').count(), 2, 'recovery must replace failed rows');
-    await page.fill('#urls', `${pdfOrigin}/session-document\n${pdfOrigin}/always-blocked.pdf\n${pdfOrigin}/always-blocked.docx`);
+    await setURLs(`${pdfOrigin}/session-document\n${pdfOrigin}/always-blocked.pdf\n${pdfOrigin}/always-blocked.docx`);
     await page.click('#start');
     await waitForFinished();
     const wordRow = page.locator('#review-lists tbody tr').filter({ has: page.locator(`a[href="${pdfOrigin}/always-blocked.docx"]`) });
@@ -971,7 +1014,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await deleteAllRows();
     console.log('Session-aware PDF tab recovery, browser file chooser import, persistence and export passed.');
     // An imported original can be valid even when extraction still fails.
-    await page.fill('#urls', pdfOrigin + '/always-blocked.pdf'); await page.click('#start'); await waitForFinished(); await openIssues();
+    await setURLs(pdfOrigin + '/always-blocked.pdf'); await page.click('#start'); await waitForFinished(); await openIssues();
     let retryRow = page.locator('#problem-results tr').filter({ has: page.locator(`a[href="${pdfOrigin}/always-blocked.pdf"]`) });
     let retryChooser = page.waitForEvent('filechooser'); await retryRow.locator('.import-document-button').click();
     await (await retryChooser).setFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfFixture({ empty: true })) });
@@ -982,7 +1025,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await deleteAllRows();
     // Drop a real File onto the recovery button: use the full extension reader,
     // durable storage, language checks, row movement and success feedback.
-    await page.fill('#urls', pdfOrigin + '/always-blocked.pdf'); await page.click('#start'); await waitForFinished(); await openIssues();
+    await setURLs(pdfOrigin + '/always-blocked.pdf'); await page.click('#start'); await waitForFinished(); await openIssues();
     await page.evaluate(({ url, bytes }) => {
       const row = [...document.querySelectorAll('#problem-results tr')].find(row => row.querySelector('a')?.href === url);
       const transfer = new DataTransfer(); transfer.items.add(new File([new Uint8Array(bytes)], 'downloaded.pdf', { type: 'application/pdf' }));
@@ -1000,7 +1043,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await deleteAllRows();
     // Usable text with a new language warning remains in Documents with issues.
     await page.selectOption('#project-language', 'ita');
-    await page.fill('#urls', pdfOrigin + '/always-blocked.pdf'); await page.click('#start'); await waitForFinished(); await openIssues();
+    await setURLs(pdfOrigin + '/always-blocked.pdf'); await page.click('#start'); await waitForFinished(); await openIssues();
     retryRow = page.locator('#problem-results tr').filter({ has: page.locator(`a[href="${pdfOrigin}/always-blocked.pdf"]`) });
     retryChooser = page.waitForEvent('filechooser'); await retryRow.locator('.import-document-button').click();
     await (await retryChooser).setFiles({ name: 'english.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfFixture()) });
@@ -1015,7 +1058,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.reload(); await assertCollapsed(); await openPanels();
     await page.waitForFunction(() => !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
     await page.waitForFunction(() => document.querySelector('#project-name').value === 'Energy corpus');
-    await page.fill('#urls', 'https://corpus.test/keep-on-cancel');
+    await setURLs('https://corpus.test/keep-on-cancel');
     await page.click('#new-project');
     assert.equal(await page.inputValue('#project-name'), 'Energy corpus');
     await page.click('#project-dialog-cancel');
@@ -1041,7 +1084,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await page.evaluate(async () => (await (await import('./page-store.js')).readSavedPages()).length), 0);
     await page.selectOption('#project-language', 'ita');
     await page.waitForFunction(() => !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
-    await page.fill('#urls', 'https://corpus.test/article'); await page.click('#start');
+    await setURLs('https://corpus.test/article'); await page.click('#start');
     await waitForFinished();
     assert.equal(await page.locator('#problem-results tr').count(), 1);
     assert.equal(await page.locator('#problem-results input[type="checkbox"]').isChecked(), false);
@@ -1329,7 +1372,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await (await projectChooser).setFiles({ name: 'damaged.bootcat', mimeType: 'application/zip', buffer: Buffer.from('damaged project') });
     await page.waitForFunction(() => document.querySelector('#project-file-status').textContent.startsWith('Could not open project'));
     assert.equal(await page.evaluate(async () => (await (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'get-project' })).project.id), beforePortable);
-    await page.fill('#urls', 'https://corpus.test/unsaved-after-snapshot');
+    await setURLs('https://corpus.test/unsaved-after-snapshot');
     await page.waitForFunction(() => !document.querySelector('#save-project').disabled);
     projectChooser = page.waitForEvent('filechooser'); await page.click('#open-project'); await (await projectChooser).setFiles(portableFile);
     await page.locator('#project-replace-dialog[open]').waitFor(); await page.click('#project-replace-dialog button[value=cancel]');
@@ -1353,7 +1396,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const restoredTracking = await page.evaluate(async projectId => (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'get-project-search-tabs', projectId }), afterPortable);
     assert.equal(restoredTracking.tabs.length, 0); assert.ok(restoredTracking.history.some(r => r.query === 'collection-controls' && r.status === 'collected'));
     console.log('Native portable project save/open, validation before replacement, cancellation, save-first and collected-query restoration passed.');
-    await page.fill('#urls', Array.from({ length: 501 }, (_, i) => `https://corpus.test/large/${i}`).join('\n'));
+    await setURLs(Array.from({ length: 501 }, (_, i) => `https://corpus.test/large/${i}`).join('\n'));
     await waitForSavedDraft();
     assert.match(await page.locator('#urls-warning').innerText(), /501 URLs/);
     assert.equal(await page.locator('#urls-counter').innerText(), '501 URLs');

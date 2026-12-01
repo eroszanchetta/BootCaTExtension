@@ -6,7 +6,6 @@ import {
 } from './document-assessment.js';
 import { fileWarnings } from './pdf-recovery.js';
 import { formatByMIME } from './document-formats.js';
-import { parseURLs } from './core.js';
 
 // DOM only: persistence and document locks are supplied by the workspace.
 export function createDocumentRenderer(
@@ -17,22 +16,16 @@ export function createDocumentRenderer(
     rows,
     controls,
     documentImportMessages,
-    pendingResolutions,
     documentWork,
     remember,
     updateControls,
     preview,
     documentImportMessage,
     importRecoveryFile,
-    queueDraft,
-    flushWrites,
-    clearPreview,
-    invalidateArchive,
-    updateCounts,
-    warnURLs,
     getProject,
     isDocumentBusy,
     confirmAction,
+    deleteDocument,
     storage,
     createManualIndicator,
     updateManualIndicator,
@@ -258,32 +251,7 @@ export function createDocumentRenderer(
           }))
         )
           return;
-        ui.urls.value = ui.urls.value
-          .split(/\r?\n/)
-          .filter((line) => parseURLs(line).urls[0] !== url)
-          .join('\n');
-        await queueDraft({ urls: ui.urls.value });
-        await flushWrites();
-        await storage.removeDocument(session.projectId, url);
-        session.metadataRevision++;
-        documentImportMessages.delete(url);
-        pendingResolutions.delete(url);
-        session.recoveryFeedback?.forget(url);
-        if (session.documentImportStatus.url === url)
-          document.getElementById('document-import-feedback').hidden = true;
-        session.entries = session.entries.filter((item) => item.url !== url);
-        rows.get(url)?.remove();
-        rows.delete(url);
-        controls.delete(url);
-        ui.urls.value = ui.urls.value
-          .split(/\r?\n/)
-          .filter((line) => parseURLs(line).urls[0] !== url)
-          .join('\n');
-        session.state.draft.urls = ui.urls.value;
-        if (session.previewURL === url) clearPreview();
-        invalidateArchive();
-        updateCounts();
-        warnURLs();
+        await deleteDocument(url);
         ui['saved-status'].textContent = 'Page deleted from the saved project and future exports.';
       }),
     );
