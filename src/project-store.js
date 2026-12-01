@@ -114,13 +114,36 @@ export function hasStoredPage(projectId, url) {
     };
   });
 }
-export function saveDraft(projectId, patch) {
-  return projectTransaction(projectId, [], 'readwrite', tx => {
+export function saveDraft(projectId, patch, { appendURLs } = {}) {
+  return projectTransaction(projectId, [], 'readwrite', (tx, done) => {
     const store = tx.objectStore('meta'), request = store.get('draft');
     request.onsuccess = () => {
       const next = { ...request.result };
       for (const key of ['urls', 'query', 'engine', 'extractor', 'seenCollections', 'seeds', 'tupleLength', 'tupleCount', 'tuples', 'preparedQueries', 'preparedQueryBases', 'preparedFilters', 'searchFileType', 'searchSite', 'excludedSites']) if (Object.hasOwn(patch, key)) next[key] = patch[key];
+      if (appendURLs) {
+        const existing = new Set(parseURLs(request.result.urls).urls);
+        next.urls = [request.result.urls.trimEnd(), ...appendURLs.filter(url => !existing.has(url))]
+          .filter(Boolean).join('\n');
+      }
       store.put(next);
+      done(next);
+    };
+  });
+}
+export function includeSavedCapturesInURLList(projectId) {
+  return projectTransaction(projectId, ['documents'], 'readwrite', tx => {
+    const meta = tx.objectStore('meta'), draft = meta.get('draft');
+    const entries = tx.objectStore('documents').getAll();
+    entries.onsuccess = () => {
+      const current = draft.result;
+      const listed = new Set(parseURLs(current.urls).urls);
+      const captured = entries.result
+        .filter(entry => entry.doc && entry.record.outcome === 'captured' && !listed.has(entry.url))
+        .sort((a, b) => a.listPosition - b.listPosition);
+      if (captured.length) {
+        current.urls = [current.urls.trimEnd(), ...captured.map(entry => entry.url)].filter(Boolean).join('\n');
+        meta.put(current);
+      }
     };
   });
 }
@@ -141,7 +164,7 @@ export function allocateFileIndex(projectId) {
 }
 // Commit original bytes, extracted text, metadata and progress together. No
 // document is shown as saved until this transaction has completed successfully.
-export function saveDocument(projectId, record, document, original, { advance = false } = {}) {
+export function saveDocument(projectId, record, document, original, { advance = false, addToURLList = false } = {}) {
   const { text, rawText, ...extraction } = document.extraction;
   const doc = { ...document, extraction, editRevision: 0, ...(extraction.status === 'ok' ? { originalTextFilename: document.filename.replace(/^pages\//, 'raw-text/').replace(/\.[^.]+$/, '.txt') } : {}), ...(typeof rawText === 'string' ? { rawTextFilename: document.filename.replace(/^pages\//, 'raw-pdf/').replace(/\.[^.]+$/, '.txt') } : {}) };
   const blob = original instanceof Blob ? original : new Blob([original]);
@@ -164,6 +187,16 @@ export function saveDocument(projectId, record, document, original, { advance = 
         batch.storedBytes += blob.size; if (advance) batch.processed++;
         meta.put(batch);
       };
+      if (addToURLList) {
+        const draft = meta.get('draft');
+        draft.onsuccess = () => {
+          const value = draft.result;
+          if (!parseURLs(value.urls).urls.includes(record.url)) {
+            value.urls = [value.urls.trimEnd(), record.url].filter(Boolean).join('\n');
+            meta.put(value);
+          }
+        };
+      }
       done(entry);
     };
   });
@@ -253,31 +286,64 @@ export function readDownloadTarget(projectId, url) {
     done(target);
   });
 }
+// Update the list and delete its removed documents in one transaction. Each
+// confirmed filename is checked again after the user responds to the dialog.
+export function replaceProjectURLs(projectId, expected, next, confirmed = new Map()) {
+  return updateProjectURLs(projectId, { expected, next, confirmed });
+}
+
 export function removeDocument(projectId, url) {
-  return projectTransaction(projectId, ['documents', 'files', 'texts', 'pages'], 'readwrite', tx => {
-    const docs = tx.objectStore('documents'), request = docs.get(url);
-    request.onsuccess = () => {
-      const meta = tx.objectStore('meta'), batch = meta.get('batch');
-      const removedBytes = request.result?.originalBytes || 0;
-      const aliases = [...new Set([url, request.result?.record.finalURL].filter(Boolean))];
-      const revision = meta.get('deleteRevision');
-      revision.onsuccess = () => {
+  return updateProjectURLs(projectId, { url });
+}
+
+function updateProjectURLs(projectId, { url, expected, next, confirmed }) {
+  return projectTransaction(projectId, ['documents', 'files', 'texts', 'pages'], 'readwrite', (tx, done, fail) => {
+    const meta = tx.objectStore('meta'), docs = tx.objectStore('documents');
+    const draft = meta.get('draft'), batch = meta.get('batch'), revision = meta.get('deleteRevision');
+    const entries = url ? docs.get(url) : docs.getAll();
+    entries.onsuccess = () => {
+      const current = draft.result;
+      if (!url && current.urls !== expected) {
+        fail(new Error('The URL list changed. Reopen Edit URLs and try again.'));
+        return;
+      }
+      const kept = new Set(url ? [] : parseURLs(next).urls);
+      const removed = url ? [url] : parseURLs(expected).urls.filter(value => !kept.has(value));
+      const byURL = new Map((url ? [entries.result] : entries.result).filter(Boolean).map(entry => [entry.url, entry]));
+      if (confirmed && removed.some(value => {
+        const doc = byURL.get(value)?.doc;
+        return doc && confirmed.get(value) !== doc.filename;
+      })) {
+        fail(new Error('A saved document changed. Review the URL list and try again.'));
+        return;
+      }
+      const value = batch.result;
+      const aliases = new Set(removed);
+      for (const target of removed) {
+        const entry = byURL.get(target);
+        if (entry?.record.finalURL) aliases.add(entry.record.finalURL);
+        for (const name of entry?.fileNames || []) tx.objectStore('files').delete(name);
+        docs.delete(target);
+        tx.objectStore('texts').delete(target);
+        value.storedBytes = Math.max(0, value.storedBytes - (entry?.originalBytes || 0));
+      }
+      if (aliases.size) {
+        // Filter for keys belonging to this removal, including redirect aliases.
         const version = (revision.result?.value || 0) + 1;
         meta.put({ key: 'deleteRevision', value: version });
-        for (const alias of aliases) meta.put({ key: deletionKey(alias), version });
-        const keys = new Set(aliases.map(deletionKey)), pages = tx.objectStore('pages'), cursor = pages.openKeyCursor();
-        cursor.onsuccess = () => { if (!cursor.result) return; if (keys.has(deletionKey(cursor.result.key))) pages.delete(cursor.result.key); cursor.result.continue(); };
-      };
-      for (const name of request.result?.fileNames || []) tx.objectStore('files').delete(name);
-      docs.delete(url); tx.objectStore('texts').delete(url);
-      batch.onsuccess = () => {
-        const value = batch.result; value.storedBytes = Math.max(0, value.storedBytes - removedBytes); meta.put(value);
-      };
-      const draft = meta.get('draft');
-      draft.onsuccess = () => {
-        const value = draft.result;
-        value.urls = value.urls.split(/\r?\n/).filter(line => parseURLs(line).urls[0] !== url).join('\n'); meta.put(value);
-      };
+        const keys = new Set([...aliases].map(deletionKey));
+        for (const key of keys) meta.put({ key, version });
+        const pages = tx.objectStore('pages'), cursor = pages.openKeyCursor();
+        cursor.onsuccess = () => {
+          if (!cursor.result) return;
+          if (keys.has(deletionKey(cursor.result.key))) pages.delete(cursor.result.key);
+          cursor.result.continue();
+        };
+        meta.put(value);
+      }
+      current.urls = url ? current.urls.split(/\r?\n/).filter(line => parseURLs(line).urls[0] !== url).join('\n') : next;
+      meta.put(current);
+      done({ urls: current.urls, removed });
     };
   });
 }

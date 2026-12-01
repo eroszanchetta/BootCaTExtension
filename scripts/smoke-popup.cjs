@@ -551,7 +551,8 @@ const assert = require('node:assert/strict');
               await workspace.waitForFunction(() => {
                 const urls = document.querySelector('#urls-section'), bar = document.querySelector('.topbar').getBoundingClientRect();
                 return urls.querySelector('.workspace-panel').open && document.querySelector('#review-section .workspace-panel').open &&
-                  urls.getBoundingClientRect().top >= bar.bottom && urls.getBoundingClientRect().top < bar.bottom + 80;
+                  urls.getBoundingClientRect().top >= bar.bottom && (urls.getBoundingClientRect().top < bar.bottom + 80 ||
+                   (document.scrollingElement.scrollHeight - innerHeight - scrollY < 3 && urls.getBoundingClientRect().top < innerHeight));
               });
               // Move away first: re-scrolling to the same target is otherwise
               // indistinguishable from no navigation. Firefox can round the

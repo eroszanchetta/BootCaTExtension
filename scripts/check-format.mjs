@@ -15,6 +15,7 @@ const files = [
   'tests/download-resume.test.js',
   'src/recovery-controller.js',
   'src/recovery-feedback.js',
+  'src/url-list-ui.js',
   'src/contracts.js',
   'src/corpus-selection.js',
   'src/operation-feedback.js',
@@ -31,6 +32,7 @@ const files = [
   'tests/helpers/workspace.js',
   'tests/source-package.test.js',
   'tests/recovery-reveal.test.js',
+  'tests/url-list.test.js',
   'tests/recovery-feedback.test.js',
   'tests/workspace-controller.test.js',
 ];

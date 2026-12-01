@@ -1,3 +1,4 @@
+import { initURLListUI } from './url-list-ui.js';
 import { initExportReveal } from './export-reveal.js';
 import { createManualIndicator } from './manual-intervention.js';
 import { initRecoveryFeedback } from './recovery-feedback.js';
@@ -31,6 +32,7 @@ export const workspaceServices = {
   storage,
   getExtensionAPI,
   initVersionBadge,
+  initURLListUI,
   initWorkspaceSections,
   openWorkspaceSection,
   setProjectSectionState,

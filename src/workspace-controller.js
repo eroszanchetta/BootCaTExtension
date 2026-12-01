@@ -33,6 +33,7 @@ export function initWorkspace({
     storage,
     getExtensionAPI,
     initVersionBadge,
+    initURLListUI,
     initWorkspaceSections,
     openWorkspaceSection,
     setProjectSectionState,
@@ -126,6 +127,18 @@ export function initWorkspace({
     ].map((id) => [id, document.getElementById(id)]),
   );
 
+  let lastURLRemoval;
+  const urlList = initURLListUI?.({
+    root: document,
+    input: ui.urls,
+    edit: editURLList,
+    canEdit: () => !ui.urls.disabled && !session.importing && !hasDocumentWork(),
+    canRemove: (url) => session.ready && !session.resetting && !isDocumentBusy(url),
+    change: removeURL,
+    undo: undoURLRemoval,
+    report,
+  });
+
   async function loadSettings() {
     session.currentSettings = await readSettings(ext.storage.local);
     warnURLs();
@@ -203,7 +216,9 @@ export function initWorkspace({
       session.running = session.downloading = session.importing = false;
       updateControls();
       invalidateArchive();
+      lastURLRemoval = undefined;
       ui.urls.value = '';
+      urlList?.render([], undefined);
       clearPreview();
       document.getElementById('project-name').value = '';
       session.entries = [];
@@ -280,22 +295,16 @@ export function initWorkspace({
     rows,
     controls,
     documentImportMessages,
-    pendingResolutions,
     documentWork,
     remember,
     updateControls,
     preview,
     documentImportMessage,
     importRecoveryFile,
-    queueDraft,
-    flushWrites,
-    clearPreview,
-    invalidateArchive,
-    updateCounts,
-    warnURLs,
     getProject,
     isDocumentBusy,
     confirmAction,
+    deleteDocument,
     storage,
     createManualIndicator,
     updateManualIndicator,
@@ -371,6 +380,120 @@ export function initWorkspace({
       `${count.toLocaleString()} URL${count === 1 ? '' : 's'}`;
     ui['urls-warning'].textContent = urlListWarning(count, session.currentSettings.urlWarning);
   }
+  function applyURLChange({ urls, removed }) {
+    if (session.resetting) return;
+    session.metadataRevision++;
+    session.state.draft.urls = ui.urls.value = urls;
+    const deleted = new Set(removed);
+    for (const url of deleted) {
+      forgetDocumentFeedback(url);
+      rows.get(url)?.remove();
+      rows.delete(url);
+      controls.delete(url);
+    }
+    session.entries = session.entries.filter((entry) => !deleted.has(entry.url));
+    if (deleted.has(session.previewURL)) clearPreview();
+    invalidateArchive();
+    updateCounts();
+    warnURLs();
+    updateControls();
+  }
+  async function deleteDocument(url) {
+    await flushWrites();
+    applyURLChange(await storage.removeDocument(session.projectId, url));
+    lastURLRemoval = undefined;
+    updateControls();
+  }
+  async function confirmURLRemoval(entries) {
+    const saved = entries.filter((entry) => entry.doc);
+    if (!saved.length) return new Map();
+    const single = saved.length === 1;
+    const downloaded = single && ['downloaded', 'captured'].includes(saved[0].record.outcome);
+    const accepted = await confirmAction({
+      title: single ? 'Remove URL and document?' : 'Remove URLs and documents?',
+      message: single
+        ? `This URL ${downloaded ? 'has already been downloaded' : 'has a saved document'}. Removing the URL will also delete the document from this project.`
+        : `These URLs have ${saved.length} saved documents. Removing the URLs will also delete those documents from this project.`,
+      confirmLabel: single ? 'Remove URL and document' : 'Remove URLs and documents',
+      destructive: true,
+    });
+    return accepted ? new Map(saved.map((entry) => [entry.url, entry.doc.filename])) : null;
+  }
+  async function editURLList(expected, next) {
+    let saved = false;
+    await work(async () => {
+      await flushWrites();
+      const current = await storage.loadWorkspace(session.projectId);
+      if (current.draft.urls !== expected)
+        throw new Error('The URL list changed. Reopen Edit URLs and try again.');
+      const kept = new Set(parseURLs(next).urls);
+      const previouslyListed = new Set(parseURLs(expected).urls);
+      const confirmed = await confirmURLRemoval(
+        current.entries.filter((entry) => previouslyListed.has(entry.url) && !kept.has(entry.url)),
+      );
+      if (!confirmed || session.resetting) return;
+      lastURLRemoval = undefined;
+      applyURLChange(
+        await storage.replaceProjectURLs(session.projectId, expected, next, confirmed),
+      );
+      saved = true;
+    });
+    return saved;
+  }
+  async function removeURL(url) {
+    await documentWork(url, async () => {
+      await flushWrites();
+      const { draft, entries } = await storage.loadWorkspace(session.projectId);
+      const lines = draft.urls.split(/\r?\n/);
+      const urls = parseURLs(draft.urls).urls;
+      const index = urls.indexOf(url);
+      if (index < 0) return;
+      const confirmed = await confirmURLRemoval(entries.filter((entry) => entry.url === url));
+      if (!confirmed || session.resetting) return;
+      const next = lines.filter((line) => parseURLs(line).urls[0] !== url).join('\n');
+      const result = await storage.replaceProjectURLs(
+        session.projectId,
+        draft.urls,
+        next,
+        confirmed,
+      );
+      lastURLRemoval = confirmed.size
+        ? undefined
+        : { url, index, before: urls[index - 1], after: urls[index + 1] };
+      applyURLChange(result);
+    });
+  }
+  async function undoURLRemoval() {
+    const removed = lastURLRemoval;
+    if (!removed) return;
+    await documentWork(removed.url, async () => {
+      if (lastURLRemoval !== removed) return;
+      await flushWrites();
+      const { draft } = await storage.loadWorkspace(session.projectId);
+      const urls = parseURLs(draft.urls).urls;
+      if (!urls.includes(removed.url)) {
+        const lines = draft.urls ? draft.urls.split(/\r?\n/) : [];
+        const following = lines.findIndex(
+          (line) => parseURLs(line).urls[0] === removed.after && removed.after,
+        );
+        const preceding = lines.findIndex(
+          (line) => parseURLs(line).urls[0] === removed.before && removed.before,
+        );
+        const index =
+          following >= 0
+            ? following
+            : preceding >= 0
+              ? preceding + 1
+              : Math.min(removed.index, lines.length);
+        lines.splice(index, 0, removed.url);
+        applyURLChange(
+          await storage.replaceProjectURLs(session.projectId, draft.urls, lines.join('\n')),
+        );
+      }
+      lastURLRemoval = undefined;
+      updateControls();
+    });
+  }
   function revealAddedURLs(previous, next) {
     if (!session.ready) return;
     const existing = new Set(parseURLs(previous).urls);
@@ -380,7 +503,7 @@ export function initWorkspace({
   function revealAddedDocument(previous, next) {
     if (session.ready && !previous?.doc && next.doc) openWorkspaceSection('review-section');
   }
-  function queueDraft(patch) {
+  function queueDraft(patch, { appendURLs } = {}) {
     if (!session.ready || session.resetting) return session.writes;
     if (Object.hasOwn(patch, 'urls')) revealAddedURLs(session.state.draft.urls, patch.urls);
     invalidateArchive();
@@ -388,10 +511,20 @@ export function initWorkspace({
     session.pendingWrites++;
     if (Object.hasOwn(patch, 'urls')) updateControls();
     session.writes = session.writes
-      .then(() => storage.saveDraft(session.projectId, patch))
+      .then(() => storage.saveDraft(session.projectId, patch, { appendURLs }))
       .then(
-        () => {
+        (saved) => {
           session.writeError = null;
+          if (
+            appendURLs &&
+            saved &&
+            !session.resetting &&
+            session.state.draft.urls === patch.urls
+          ) {
+            session.state.draft.urls = ui.urls.value = saved.urls;
+            warnURLs();
+            updateControls();
+          }
         },
         (error) => {
           session.writeError = error;
@@ -422,13 +555,13 @@ export function initWorkspace({
     const idle = session.ready && !exclusive && !batch && !session.importing && !hasDocumentWork();
     const plan = idle ? downloadPlan() : null;
     const pending = plan?.pending.length || 0;
-    ui.start.disabled = !idle || !pending;
     const parsed = idle ? parseURLs(ui.urls.value) : null;
+    ui.start.disabled = !idle || !pending || !!parsed?.errors.length;
     if (!inclusionJobs.size)
       document.getElementById('download-readiness').textContent = !idle
         ? ''
         : parsed.errors.length
-          ? parsed.errors[0]
+          ? ''
           : pending
             ? ''
             : parsed.urls.length
@@ -443,6 +576,9 @@ export function initWorkspace({
       isCorpusExportSaved() ||
       !session.entries.length;
     ui.urls.disabled = !session.ready || exclusive || batch;
+    if (lastURLRemoval && parseURLs(ui.urls.value).urls.includes(lastURLRemoval.url))
+      lastURLRemoval = undefined;
+    urlList?.render(session.entries, lastURLRemoval?.url);
     ui['project-language'].disabled = !session.ready || exclusive || batch || hasDocumentWork();
     ui['recheck-language'].disabled =
       !session.ready ||
@@ -1138,16 +1274,17 @@ export function initWorkspace({
         return;
       }
       await storage.ensureStoredProject(session.projectId);
+      await storage.includeSavedCapturesInURLList(session.projectId);
       await restore();
       await loadSettings();
       session.ready = true;
       session.searchUI = initSearchUI({
         onCollectionsChange: invalidateArchive,
-        isRunning: () => session.running,
+        isRunning: () => session.running || session.downloading,
         seenCollectionIds: session.state.draft.seenCollections,
         getProjectId: () => session.projectId,
-        onChange: (patch) => {
-          queueDraft(patch);
+        onChange: (patch, additions) => {
+          queueDraft(patch, { appendURLs: additions });
           warnURLs();
         },
       });

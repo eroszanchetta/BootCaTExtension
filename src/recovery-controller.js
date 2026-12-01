@@ -1,4 +1,4 @@
-import { filenameFor } from './core.js';
+import { filenameFor, parseURLs } from './core.js';
 import { fileLimit } from './settings.js';
 import { recoveryOutcome, preserveRecoveryInclusion } from './recovery-feedback.js';
 import { capturedPageOutcome } from './operation-feedback.js';
@@ -143,7 +143,9 @@ export function createRecoveryController(
         await storage.saveBatch(session.projectId, { startedAt }, await readCollections());
         session.state.batch.startedAt = startedAt;
       }
-      const saved = await storage.saveDocument(session.projectId, record, doc, bytes);
+      const saved = await storage.saveDocument(session.projectId, record, doc, bytes, {
+        addToURLList: source !== 'local-file',
+      });
       remember(saved, { feedback: source !== 'local-file' });
       return saved;
     } finally {
@@ -168,9 +170,11 @@ export function createRecoveryController(
       for (const item of pending) {
         if (session.resetting) return;
         const latest = await storage.loadWorkspace(session.projectId);
-        const previous = latest.entries.find(
-          (entry) => entry.url === item.url || entry.record.finalURL === item.url,
-        );
+        const previous =
+          latest.entries.find((entry) => entry.url === item.url) ||
+          latest.entries.find(
+            (entry) => parseURLs(entry.record.finalURL || '').urls[0] === item.url,
+          );
         const url = previous?.url || item.url;
         if (session.previewURL === url && session.textReview?.isDirty()) {
           session.capturesPending = true;
@@ -182,7 +186,7 @@ export function createRecoveryController(
           url,
           async () => {
             const page = await readSavedPage(item.url);
-            if (!page) return;
+            if (!page || page.id !== item.id) return;
             const current = (await storage.readDownloadTarget(session.projectId, url)).entry;
             if (current?.doc?.captureId === page.id || current?.doc?.editRevision > 0) {
               await removeSavedPage(page);
