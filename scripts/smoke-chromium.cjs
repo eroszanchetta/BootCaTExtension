@@ -1142,7 +1142,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const exportButtonColor = await page.locator('#export').evaluate(button=>getComputedStyle(button).backgroundColor);
     await page.locator('#download-feedback-link').click();
     assert.equal(await page.locator('#export').evaluate(button=>getComputedStyle(button).backgroundColor),exportButtonColor);
-    assert.equal(await page.locator('#export').evaluate(button=>button===document.activeElement),true);
+    await page.waitForFunction(() => document.getElementById('export') === document.activeElement);
     assert.equal(await page.locator('#export-focus-area').evaluate(area=>area.classList.contains('export-highlight')),true);
     const exportArea = await page.locator('#export-focus-area').evaluate(area=>({area:area.getBoundingClientRect().width,button:area.querySelector('button').getBoundingClientRect().width,project:document.querySelector('#project-section').getBoundingClientRect().width}));
     assert.ok(exportArea.area>exportArea.button && exportArea.area<=exportArea.button+24 && exportArea.area<exportArea.project/2);

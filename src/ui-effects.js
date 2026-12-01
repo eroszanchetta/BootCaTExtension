@@ -36,14 +36,9 @@ export function createUIEffects({ clock = globalThis } = {}) {
 }
 
 // No focus by default: automatic row/section reveals must not interrupt typing.
-export function revealTarget(target, { scroll = { block: 'start', behavior: 'instant' }, focus = false, belowHeader = false, root = globalThis.document, viewport = globalThis.window } = {}) {
+export function revealTarget(target, { scroll = { block: 'start', behavior: 'instant' }, focus = false } = {}) {
   if (!target || target.isConnected === false) return false;
   target.scrollIntoView(scroll);
-  if (belowHeader) {
-    const offset = parseFloat(getComputedStyle(root.documentElement).scrollPaddingTop) || 0;
-    const top = target.getBoundingClientRect().top;
-    if (top < offset) viewport.scrollBy({ top: top - offset, behavior: 'instant' });
-  }
   if (focus) target.focus({ preventScroll: true });
   return true;
 }
@@ -77,4 +72,74 @@ export function createHighlights({ getTarget, classes, effects = createUIEffects
   }
   function clear() { for (const key of values.keys()) forget(key); }
   return { show, apply, forget, clear, destroy() { destroyed = true; clear(); } };
+}
+
+// One navigation per workspace, including requests waiting behind a dialog.
+const workspaceReveals = new WeakMap();
+const navigationTokens = new WeakMap();
+
+export function beginWorkspaceNavigation(root = document) {
+  workspaceReveals.get(root)?.();
+  const token = {};
+  navigationTokens.set(root, token);
+  return () => navigationTokens.get(root) === token;
+}
+
+
+export function queueWorkspaceReveal(getTarget, {
+  root = document, clock = globalThis, block = 'start', focus = false,
+  isBlocked = () => false, onReveal = () => {},
+} = {}) {
+  beginWorkspaceNavigation(root);
+  const viewport = root.defaultView ?? globalThis.window;
+  const effects = createUIEffects({ clock });
+  let active = true, started = false, cancelLayout = () => {};
+  const scrollers = [];
+  const blocked = () => isBlocked() || !!root.querySelector?.('dialog[open]');
+  function cancel() {
+    if (!active) return;
+    active = false;
+    effects.destroy();
+    if (workspaceReveals.get(root) === cancel) workspaceReveals.delete(root);
+    if (started) {
+      for (const element of scrollers) {
+        element.scrollTo({ top: element.scrollTop, left: element.scrollLeft, behavior: 'instant' });
+      }
+      viewport.scrollTo({ top: viewport.scrollY, left: viewport.scrollX, behavior: 'instant' });
+    }
+  }
+  function flush() {
+    if (!active || started || blocked()) return;
+    cancelLayout();
+    cancelLayout = effects.afterLayout(() => {
+      if (blocked()) return;
+      const target = getTarget();
+      const smooth = viewport?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+      const offset = parseFloat(viewport?.getComputedStyle?.(root.documentElement).scrollPaddingTop) || 0;
+      const tooTall = target?.getBoundingClientRect?.().height > viewport?.innerHeight - offset;
+      started = !!smooth;
+      if (started) {
+        // scrollIntoView also moves nested scrollers, such as document tables.
+        for (let parent = target?.parentElement; parent && parent !== root.scrollingElement; parent = parent.parentElement) {
+          const { overflowX, overflowY } = viewport.getComputedStyle(parent);
+          if (/auto|scroll|hidden|overlay/.test(overflowX + ' ' + overflowY)) scrollers.push(parent);
+        }
+      }
+      if (!revealTarget(target, {
+        scroll: { block: tooTall ? 'start' : block, inline: 'nearest', behavior: smooth ? 'smooth' : 'instant' },
+        focus,
+      })) { started = false; cancel(); return; }
+      if (!started) cancel();
+      onReveal(target);
+    });
+  }
+  workspaceReveals.set(root, cancel);
+  if (root.addEventListener) {
+    effects.listen(root, 'close', flush, true);
+    effects.listen(root, 'beforetoggle', event => {
+      if (started && event.target.localName === 'dialog' && event.newState === 'open') cancel();
+    }, true);
+  }
+  flush();
+  return { cancel, flush };
 }

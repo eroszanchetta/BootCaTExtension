@@ -1,4 +1,4 @@
-import { createUIEffects, revealTarget } from './ui-effects.js';
+import { queueWorkspaceReveal } from './ui-effects.js';
 import { planDownloads } from './download-plan.js';
 import { presentOperationFeedback, recoveredTextOutcome } from './operation-feedback.js';
 import { needsAttention, resolutionMessage } from './document-assessment.js';
@@ -131,7 +131,6 @@ export function initWorkspace({
 
   let lastURLRemoval;
   let cancelDocumentJump = () => {};
-  const urlListEffects = createUIEffects({ clock });
   const urlList = initURLListUI?.({
     root: document,
     input: ui.urls,
@@ -221,7 +220,6 @@ export function initWorkspace({
       session.running = session.downloading = session.importing = false;
       updateControls();
       invalidateArchive();
-      urlListEffects.destroy();
       lastURLRemoval = undefined;
       ui.urls.value = '';
       urlList?.render([], undefined);
@@ -398,18 +396,19 @@ export function initWorkspace({
       panel.open = true;
     };
     openList(rows.get(url));
-    cancelDocumentJump = urlListEffects.afterLayout(() => {
-      const row = rows.get(url);
-      if (!row?.isConnected || session.resetting || document.querySelector('dialog[open]')) return;
-      openList(row);
-      revealTarget(row, {
-        scroll: { block: 'center', inline: 'nearest', behavior: 'instant' },
-        belowHeader: true,
-        root: document,
-        viewport: window,
-      });
-      row.querySelector('.preview-button')?.focus({ preventScroll: true });
-    });
+    cancelDocumentJump = queueWorkspaceReveal(
+      () => {
+        const row = rows.get(url);
+        if (!row?.isConnected || session.resetting) return null;
+        openList(row);
+        return row;
+      },
+      {
+        clock,
+        block: 'center',
+        onReveal: (row) => row.querySelector('.preview-button')?.focus({ preventScroll: true }),
+      },
+    ).cancel;
   }
   function applyURLChange({ urls, removed }) {
     if (session.resetting) return;
@@ -1422,6 +1421,7 @@ export function initWorkspace({
   })();
 
   function reviewCollectedURLs() {
+    if (session.resetting) return;
     openWorkspaceSection('review-section');
     openWorkspaceSection('urls-section', { scroll: true });
   }

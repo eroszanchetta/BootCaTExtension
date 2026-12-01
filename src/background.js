@@ -360,8 +360,8 @@ async function handle(message) {
     const tabs = await workspaceTabs();
     if (tabs.length) {
       await ext.tabs.update(tabs[0].id, { active: true });
-      if (message.section === 'urls-section') await ext.runtime.sendMessage({ type: 'bootcat-review-urls', tabId: tabs[0].id }).catch(() => {});
       await ext.windows.update(tabs[0].windowId, { focused: true });
+      if (message.section === 'urls-section') await ext.runtime.sendMessage({ type: 'bootcat-review-urls', tabId: tabs[0].id }).catch(() => {});
     } else await ext.tabs.create({ url: message.section === 'urls-section' ? `${url}#urls-section` : url });
     return {};
   }

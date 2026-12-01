@@ -1,22 +1,22 @@
 # BootCaT 2.21 — user-experience plan
 
-Final agreed scope, 30 November 2026. Maintenance M1–M7 is complete. The next release is **2.21**, focused on user experience. The work packages below are planned, not implemented by this documentation change.
+Final agreed scope, 30 November 2026. Maintenance M1–M7 is complete. The next release is **2.21**, focused on user experience. The scope was narrowed after WP4. WP5 is the final implementation package for 2.21.
 
 Current starting point: main commit [`df31097d303fbf41887dbe4f401a43a943246c5c`](https://github.com/eroszanchetta/BootCaTExtension/commit/df31097d303fbf41887dbe4f401a43a943246c5c), which merges the maintenance closeout. The fixed code baseline, successful checks and limitations are recorded in [MAINTENANCE-BASELINE.md](MAINTENANCE-BASELINE.md). The source currently declares version `2.2.0`. Use 2.21 as the agreed release name; set the package/manifest version during release preparation, without silently substituting 2.2.1 or 2.3.
 
 ## Work-package overview
 
-| Package | Scope | Initial status |
+| Package | Scope | Status |
 | --- | --- | --- |
-| WP1 | Compact GitHub README | Planned |
-| WP2 | Branding, popup layout and manual-indicator asset | Planned |
-| WP3 | Immediate and correctly cleared operation feedback | Planned |
-| WP4 | Pause/resume, whole-list counters and download controls | Planned |
-| WP5 | Smooth navigation and linked URL/document tracking | Planned |
-| WP6 | Manual-intervention meaning and language rechecks | Planned |
-| WP7 | Extensible tutorial mechanism and introductory corpus guide | Planned |
+| WP1 | Compact GitHub README | Merged |
+| WP2 | Branding, popup layout and manual-indicator asset | Merged |
+| WP3 | Immediate and correctly cleared operation feedback | Merged |
+| WP4 | Pause/resume, whole-list counters and download controls | Merged |
+| WP5 | Smooth navigation and modal scroll containment | In progress |
+| WP6 | Manual-intervention meaning and language rechecks | Canceled |
+| WP7 | Extensible tutorial mechanism and introductory corpus guide | Canceled |
 
-Implement in this order unless the user changes the sequence. Each package receives a separate reviewable, unmerged PR. WP4 and WP7 are substantial UX packages. Review concrete layouts within those packages before expanding their interaction scope. WP7 reuses WP3–WP5 feedback/navigation behavior. WP2 changes the hand artwork; WP6 changes when it appears.
+Deliver WP5 as a separate reviewable, unmerged PR. WP6 and WP7 are canceled for 2.21 ahead of a future refactor.
 
 ## Delivery and compatibility
 
@@ -40,7 +40,7 @@ Acceptance: readers can understand the project's scope quickly. Relevant informa
 - Clicking Sbafo or the BootCaT brand in the top bar opens `https://bootcat.dipintra.it/` in a new tab. Keep safe external-link behavior and the visible brand link.
 - Remove the duplicated name/version badges (currently BootCaT 2.2) from the popup and main-window header. Display the installed version only in the main-window footer; omit the version and footer from the popup. Continue using the manifest as the version source for display, reports and exports.
 - Align the popup's Open BootCaT button with Sbafo, using a shared header row rather than the current separate stacked placement.
-- Replace the hand's inline SVG with the existing `src/icons/manual_edit.svg`. Preserve its small size, proportions, tooltip, keyboard accessibility and action description. Do not change its meaning in this package; that is WP6.
+- Replace the hand's inline SVG with the existing `src/icons/manual_edit.svg`. Preserve its small size, proportions, tooltip, keyboard accessibility and action description. Preserve the existing indicator behavior.
 
 Acceptance: branding opens the correct website; the main-window footer version is correct, including nonzero patch versions; the popup has no version footer and fits its supported Chromium/Firefox dimensions and intrinsic sizing; the hand asset loads without losing its accessible description.
 
@@ -60,7 +60,7 @@ Acceptance: import/capture/recover while a different download is blocked; observ
 
 Start WP4 with the ordered URL list redesign. Show URLs as read-only rows with a status and a Remove button. Edit URLs opens a dialog with one URL per line for pasting, reordering and bulk edits. Validate after a short typing delay. Highlight the textarea in red and show accessible messages just below it, for example `Line 35: 'htps://example.org' is not a valid URL`. Prevent saving malformed lists. Cancel discards the draft.
 
-Associate each URL with its saved document using the canonical URL as its stable key. Preserve links when reordering. A manually captured or imported original appears as downloaded even when its text needs review. Add newly captured sources to the list automatically, reusing a matching row. Keep bidirectional reveal actions in WP5.
+Associate each URL with its saved document using the canonical URL as its stable key. Preserve links when reordering. A manually captured or imported original appears as downloaded even when its text needs review. Add newly captured sources to the list automatically, reusing a matching row. WP4 provides a Show document action on URL rows with a saved document.
 
 Removing a URL with a saved document requires explicit confirmation and deletes that document, including its text and originals. Bulk saves use one confirmation for all saved documents removed by the edit. Replacing a URL is a removal plus an addition. A single row removal without a saved document is immediate and offers one-step Undo, restoring that URL at its previous position as pending. Removal updates list counts and prevents queued attempts or stale captures from restoring the entry. Deliberate re-adds and later captures are allowed.
 
@@ -92,47 +92,20 @@ Deleting a failed item from Documents with issues must remove its URL from the a
 
 Acceptance: dynamic malformed-URL feedback after a short typing delay, correct line/value messages beside the textarea, multiple invalid lines, correction/clearing, rapid edits and project changes; repeated pause/resume during network and extraction; whole-list counters after reopening and failed retries; manual recovery during a batch; both controls including another workspace and stale run/project identity; completion with/without issues; deletion before a queued turn, after failure, while paused, and deletion of the last retryable failure. Confirm saved originals/edits are not downloaded or overwritten again.
 
-## WP5 — Smooth navigation and linked URL/document tracking
+## WP5 — Smooth navigation and modal scroll containment
 
-- Rename the Build Corpus section ID from `review-section` to `build-corpus`; update navigation, selectors, internal references and tests. Honor older `#review-section` links through a compatibility route. Do not blindly rename unrelated Review URLs actions/messages.
-- Use shared, cancellable smooth scrolling for section/reveal navigation where appropriate, including Generate tuples, collected URLs, Review URLs and document reveals. Honor reduced motion; account for disclosures and sticky-header height; cancel obsolete reveals when another action or project replaces them. Preserve intentional focus behavior and modal deferral. Closing search tabs must not override the final destination.
-- Add brief visual emphasis to newly added/reviewed URLs and make the connection between URL entries and retrieved document rows clear in both directions. Provide a way to reveal the corresponding document from its URL entry and the corresponding URL from its document. Keep the original website URL available as a source link.
-- Begin with linked highlights/reveal actions. Review the concrete placement and click targets within WP5 before implementation; do not silently change the existing source hyperlink into an unrelated action or add a full graph/relationship visualizer.
+- Use shared, cancellable smooth scrolling for section and document reveals, including Generate tuples, collected URLs and Review URLs. Honor reduced motion, open the relevant disclosures and account for the sticky header's height. Cancel obsolete reveals when another navigation or project replaces them. Preserve intentional focus and defer reveals behind open dialogs. Reveal collected URLs after search tabs finish closing.
+- Prevent wheel and trackpad gestures from scrolling the workspace while a modal dialog is open. Keep scrollable dialog content usable and preserve the workspace scroll position when the dialog closes.
 
-Acceptance: navigation animates on normal-motion settings and stays immediate under reduced motion; targets remain below the menu, keyboard focus is preserved appropriately, and old links work. URL/document associations survive duplicates, redirects, retries, manual recovery, row moves, deletion and reopening. Pending/failed URLs receive truthful states rather than opening a nonexistent document. The Edit URLs dialog remains usable for bulk text entry.
-
-## WP6 — Meaning of manual intervention
-
-Language rechecking alone must not show the hand indicator. It requests another automated assessment rather than supplying/editing text or accepting an issue. Keep the detector/recheck history and diagnostics in their proper reports/audit records.
-
-Retain the hand for browser capture, local-file import, manually supplied/edited text, explicit inclusion changes and accepted language/length warnings. If a document has both a recheck and another manual action, keep the hand with the relevant manual-action tooltip. Apply this display rule to existing projects without discarding their historical `language-recheck` events or losing real manual interventions. Keep report/provenance presentation consistent with the distinction; do not silently delete or relabel old saved data as a migration shortcut.
-
-Acceptance: a recheck-only document has no hand; actual overrides/imports/edits retain it before and after rechecking. Check old project reopening, portable exchange, tooltips, keyboard access and the retained language-detection report history.
-
-## WP7 — Extensible tutorials and first corpus-creation guide
-
-Add an optional step-by-step guide to creating a corpus, using the existing application controls. Use a small shared tutorial mechanism with separately defined guides/steps, so future advanced-feature or technique tutorials can be added independently. Ship only the introductory corpus guide now; do not build a large generic workflow framework.
-
-The agreed direction is a small inline guide with Back, Next and Skip where a step is optional. It can be closed and resumed. Keep guidance progress associated with the guide and current project; changing/opening projects must not replay a stale target or alter corpus data. Reuse shared reveal/highlight helpers and accessible focus behavior.
-
-The introductory guide offers two explicit starting routes:
-
-| Starting point | Route |
-| --- | --- |
-| Seeds | Project → Seeds and Tuples → Search → URLs → Build Corpus → Export |
-| Existing URLs | Project → URLs → Build Corpus → Export |
-
-Choosing Existing URLs makes Seeds and Tuples and Search unnecessary for that guide session. Do not infer global skipped states from empty fields. Users can keep using the normal direct-URL workflow without entering the guide or satisfying seed/tuple requirements. A usable project identity and normal validated project setup remain necessary; tutorial skipping must not bypass storage identity or silently change language/inclusion settings. URL/build prerequisites must be satisfied before advancing through those required steps. Exiting the guide never requires exporting or discarding data.
-
-Acceptance: a novice can follow the corpus-creation route, and an advanced user can choose existing URLs and bypass seed/search steps. Test Back/Next/optional Skip, close/resume, project changes, manual input, pause/retry/issues, keyboard and reduced-motion behavior. Guide navigation must not run a query, start downloads, accept warnings or change project data without the user's relevant action. Adding a second guide definition must not require rewriting the first guide or corpus controllers; additional guides themselves are future work.
+Acceptance: reveal destinations remain visible below the sticky header. Reduced motion uses immediate scrolling. Newer navigation wins over queued or in-progress reveals. Existing section links and URL-to-document actions remain usable. Check background and dialog scrolling in Chrome and Firefox.
 
 ## Explicitly deferred
 
-- **Global workflow completion/skipped indicators on top-menu icons.** The user agreed to defer these until feedback establishes their usefulness. Do not implement global state inference, badges or mandatory step completion in 2.21. The tutorial may show progress within its own chosen route. Per-URL tracking in WP5 is still in scope.
-- Full graphical URL relationship/network visualization beyond the bounded links/highlights in WP5.
+- **Global workflow completion/skipped indicators on top-menu icons.** The user agreed to defer these until feedback establishes their usefulness. Do not implement global state inference, badges or mandatory step completion in 2.21.
+- Additional URL/document navigation and graphical relationship visualization.
 - Bing, pseudo-XML corpus export, sentence segmentation, additional extraction/export formats and new corpus filtering criteria.
-- Language-detector accuracy evaluation, which remains a research/teaching activity. WP6 changes provenance presentation, not detector algorithms or sampling.
-- New advanced tutorials, a framework migration or another broad maintenance phase.
+- Language-detector accuracy evaluation, which remains a research/teaching activity.
+- A framework migration or another broad maintenance phase.
 
 ## Release completion
 

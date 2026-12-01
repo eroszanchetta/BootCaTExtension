@@ -1,3 +1,4 @@
+import { beginWorkspaceNavigation } from './ui-effects.js';
 import { searchLanguageFilter } from './search-language.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { queryKey, queryPlan } from './query-lifecycle.js';
@@ -214,6 +215,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
   el('generate-tuples').addEventListener('click', async () => {
     if (busy() || destroyed) return;
     seedCount({ clamp: true }); onChange({ tupleLength: el('tuple-length').value, tupleCount: el('tuple-count').value });
+    const stillCurrent = beginWorkspaceNavigation();
     generating = true; controller = new AbortController(); controls();
     el('tuple-status').textContent = 'Generating unique tuples…';
     try {
@@ -225,7 +227,9 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
       el('tuples').value = result.text; discardQueries('', { tuples: result.text });
       el('tuple-status').textContent = `${result.generated.toLocaleString()} unique tuples generated.${result.reduced ? ` Only ${BigInt(result.total).toLocaleString()} distinct combinations are possible with these settings.` : ''} Edit them below, then create search queries.`;
       el('query-status').textContent = ''; seedCount(); render();
-      openWorkspaceSection('seeds-section'); scrollWorkspaceTarget('tuples-label');
+      if (stillCurrent()) {
+        openWorkspaceSection('seeds-section'); scrollWorkspaceTarget('tuples-label');
+      }
     } catch (error) {
       if (!destroyed) el('tuple-status').textContent = controller.signal.aborted ? 'Generation stopped. Previous tuples have been kept.' : error.message;
     } finally { generating = false; controller = null; if (!destroyed) controls(); }
