@@ -107,7 +107,7 @@ test('locks permit work on another document, reject a second batch and exclude e
   assert.equal(await other.exclusive(() => true), true);
 });
 
-test('manual file import works during a batch, and Stop downloads does not cancel its extraction', async () => {
+test('manual file import works during a batch, and Pause downloads does not cancel its extraction', async () => {
   globalThis.indexedDB = new IDBFactory();
   const extracting = deferred(), release = deferred(); let active, imported, manualSignal;
   try {
@@ -139,6 +139,18 @@ test('manual extraction has priority over the next batch job without interruptin
   const manual = queue.run(() => order.push('manual recovery'), { priority: true });
   release.resolve(); await Promise.all([first, second, manual]);
   assert.deepEqual(order, ['active', 'manual recovery', 'next batch']);
+});
+
+test('cancelling a queued batch extraction releases the caller while manual extraction continues', async () => {
+  const queue = createExtractionQueue(), release = deferred(), began = deferred();
+  const ongoing = queue.run(async () => { began.resolve(); await release.promise; }, { priority: true });
+  try {
+    await began.promise;
+    const controller = new AbortController();
+    const queued = queue.run(() => assert.fail('paused extraction must not start'), { signal: controller.signal });
+    controller.abort();
+    await assert.rejects(queued, { name: 'AbortError' });
+  } finally { release.resolve(); await ongoing; }
 });
 
 test('manual text recovery publishes its outcome while a different download and the editor remain open', async () => {

@@ -11,6 +11,7 @@ const files = [
   'src/workspace-services.js',
   'src/document-renderer.js',
   'src/download-controller.js',
+  'src/download-feedback-ui.js',
   'src/download-plan.js',
   'tests/download-resume.test.js',
   'src/recovery-controller.js',

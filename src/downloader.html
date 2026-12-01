@@ -25,8 +25,18 @@
     </div>
   </div>
   <aside id="download-feedback-strip" class="download-feedback-strip" aria-label="Download progress and completion" hidden>
-    <div class="download-feedback-inner"><div class="download-feedback-content"><p id="download-feedback-summary" role="status" aria-live="polite" aria-atomic="true"></p><progress id="header-download-progress" max="1" value="0" aria-label="Download URLs processed"></progress></div>
-    <a id="download-feedback-link" href="#review-section">View downloads</a><button id="dismiss-download-feedback" type="button" class="secondary download-feedback-close" aria-label="Close download feedback" title="Close download feedback" hidden><span aria-hidden="true">×</span></button></div>
+    <div class="download-feedback-inner">
+      <div id="download-floating-controls" class="download-floating-controls" hidden>
+        <span id="header-download-count" aria-label="URLs downloaded"></span>
+        <span id="header-download-url" class="download-current-url"></span>
+        <button id="floating-pause" type="button" class="secondary download-icon-button" aria-label="Pause downloads" title="Pause downloads" hidden><img src="icons/pause.svg" alt="" width="16" height="16"></button>
+        <button id="floating-resume" type="button" class="secondary download-icon-button" aria-label="Resume downloads" title="Resume downloads" hidden><img src="icons/resume.svg" alt="" width="16" height="16"></button>
+      </div>
+      <div id="download-feedback-content" class="download-feedback-content"><p id="download-feedback-summary" role="status" aria-live="polite" aria-atomic="true"></p></div>
+      <a id="download-feedback-link" href="#review-section">View downloads</a>
+      <a id="download-feedback-export" href="#project-section" hidden>Go to export</a>
+      <button id="dismiss-download-feedback" type="button" class="secondary download-feedback-close" aria-label="Close download feedback" title="Close download feedback" hidden><span aria-hidden="true">×</span></button>
+    </div>
   </aside></div>
   <main>
     <header><h1>Create corpora from the web</h1>
@@ -121,12 +131,14 @@
     </section>
     <section id="review-section" aria-labelledby="results-heading" tabindex="-1">
       <details class="workspace-panel"><summary><h2 id="results-heading">Build Corpus</h2><span id="build-counter" class="section-counter">0 included</span></summary><div class="panel-content">
-      <div class="actions"><button id="start" disabled>Download URLs</button><button id="stop" class="secondary" disabled>Stop</button></div>
+      <div class="actions"><button id="start" disabled><img id="download-resume-icon" src="icons/resume.svg" alt="" width="16" height="16" hidden><span id="download-start-label">Download URLs</span></button><button id="stop" class="secondary" disabled><img id="download-pause-icon" src="icons/pause.svg" alt="" width="16" height="16"><span id="download-stop-label">Pause</span></button></div>
       <p id="download-limit-hint" class="hint">Maximum file size: 50 MiB.</p>
       <p id="download-readiness" class="hint" role="status" aria-live="polite"></p>
       <p id="download-activity" class="hint" role="status"></p>
       <p id="status" role="status" aria-live="polite"></p>
-      <progress hidden id="progress" value="0" max="1" aria-label="URLs processed"></progress>
+      <p id="download-list-count" role="status" aria-live="polite"></p>
+      <p id="download-current-url" class="hint" hidden></p>
+      <progress hidden id="progress" value="0" max="1" aria-label="URLs downloaded"></progress>
       <details id="download-run-details" hidden><summary>Download details</summary><p id="download-completion-summary" class="download-completion-summary" hidden></p></details>
       <p id="saved-status" role="status" aria-live="polite"></p>
       <input id="import-document-picker" type="file" aria-label="Choose a downloaded document for the selected failed URL" hidden>

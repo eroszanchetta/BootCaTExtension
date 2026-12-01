@@ -36,7 +36,40 @@ export function createDownloadController(
     clearTimeout,
   },
 ) {
-  let activeFeedback = null;
+  let activeFeedback = null,
+    finishing = false,
+    pauseRun = null,
+    currentURL = '';
+  function canPause(runId) {
+    return (
+      !!activeFeedback &&
+      !session.resetting &&
+      !session.stopping &&
+      !finishing &&
+      (!runId || activeFeedback.runId === runId)
+    );
+  }
+  function pause(runId) {
+    if (!canPause(runId)) return;
+    session.stopping = true;
+    pauseRun.abort();
+    session.controller?.abort();
+    ui.status.textContent = 'Pausing…';
+    updateControls();
+    void publishDownloadFeedback('download-feedback-progress', { phase: 'stopping' });
+  }
+  function pace(signal) {
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const finish = () => {
+        signal.removeEventListener('abort', finish);
+        clearTimeout(timer);
+        resolve(undefined);
+      };
+      const timer = setTimeout(finish, 500);
+      signal.addEventListener('abort', finish, { once: true });
+    });
+  }
   /** @param {import('./contracts.js').DownloadFeedbackMessage['type']} type
    * @param {Partial<import('./contracts.js').DownloadFeedbackMessage>} patch */
   async function publishDownloadFeedback(type, patch = {}) {
@@ -72,6 +105,7 @@ export function createDownloadController(
         cancelled,
         flagged,
         skipped: processed - selected.length,
+        currentURL,
         ...patch,
       };
       await ext.runtime?.sendMessage?.(message);
@@ -80,7 +114,17 @@ export function createDownloadController(
     }
   }
   async function start() {
-    if (!session.ready || session.running || session.downloading || session.resetting) return;
+    if (
+      !session.ready ||
+      session.running ||
+      session.downloading ||
+      session.resetting ||
+      ui.start.disabled
+    )
+      return;
+    pauseRun = new AbortController();
+    finishing = false;
+    session.stopping = false;
     session.downloading = true;
     updateControls();
     let acquired = false;
@@ -92,12 +136,12 @@ export function createDownloadController(
         refreshActivity();
         openWorkspaceSection('review-section', { scroll: true });
         await flushWrites();
-        const parsed = parseURLs(ui.urls.value);
+        const saved = await storage.loadWorkspace(session.projectId);
+        const parsed = parseURLs(saved.draft.urls);
         if (parsed.errors.length || !parsed.urls.length) {
           ui.status.textContent = parsed.errors.join(' · ') || 'Please enter at least one URL.';
           return;
         }
-        const saved = await storage.loadWorkspace(session.projectId);
         session.state.batch = saved.batch;
         const queueRevision = saved.deleteRevision?.value || 0,
           urls = planDownloads(parsed.urls, saved.entries).pending,
@@ -107,8 +151,6 @@ export function createDownloadController(
             'All listed pages are already saved. Add URLs to download more pages.';
           return;
         }
-        session.stopping = false;
-        ui.stop.disabled = false;
         const startedAt = session.state.batch.startedAt || new Date().toISOString();
         await storage.saveBatch(
           session.projectId,
@@ -123,8 +165,6 @@ export function createDownloadController(
           total: urls.length,
           processed: 0,
         };
-        ui.progress.max = urls.length;
-        ui.progress.value = 0;
         let processed = 0;
         let owner;
         try {
@@ -138,9 +178,13 @@ export function createDownloadController(
           total: urls.length,
           visited: new Set(),
         };
+        updateControls();
         await publishDownloadFeedback('download-feedback-start');
         for (const url of urls) {
           if (session.stopping || session.resetting) break;
+          currentURL = url;
+          updateControls();
+          await publishDownloadFeedback('download-feedback-progress', { phase: 'downloading' });
           const completed = await documentWork(
             url,
             async () => {
@@ -150,8 +194,8 @@ export function createDownloadController(
                 if (target.entry) remember(target.entry, { keepPreview: true });
                 return;
               }
-              ui.status.textContent = `Downloading ${processed + 1} of ${urls.length}…`;
-              await publishDownloadFeedback('download-feedback-progress', { phase: 'downloading' });
+              if (session.stopping || session.resetting) return;
+              ui.status.textContent = 'Downloading…';
               const active = (session.controller = new AbortController());
               let timedOut = false,
                 downloaded = false;
@@ -160,6 +204,7 @@ export function createDownloadController(
                 active.abort();
               }, settings.downloadSeconds * 1000);
               try {
+                active.signal.throwIfAborted();
                 const response = await fetchFile(url, active.signal, fileLimit(settings));
                 downloaded = true;
                 clearTimeout(timer);
@@ -170,18 +215,35 @@ export function createDownloadController(
                   extractionContentType(response.bytes, response.contentType),
                   index,
                 );
-                await publishDownloadFeedback('download-feedback-progress', {
-                  phase: 'extracting',
-                });
-                const extraction = await extractionQueue.run(async () => {
-                  if (session.resetting) return;
-                  return extractDownloadedDocument(response.bytes, response.contentType, {
-                    settings,
-                    extractor,
-                    sourceURL: response.finalURL || url,
-                    signal: active.signal,
+                if (!session.stopping) {
+                  ui.status.textContent = 'Extracting text…';
+                  await publishDownloadFeedback('download-feedback-progress', {
+                    phase: 'extracting',
                   });
-                });
+                }
+                const extraction = await extractionQueue
+                  .run(
+                    async () => {
+                      active.signal.throwIfAborted();
+                      return extractDownloadedDocument(response.bytes, response.contentType, {
+                        settings,
+                        extractor,
+                        sourceURL: response.finalURL || url,
+                        signal: active.signal,
+                      });
+                    },
+                    { signal: active.signal },
+                  )
+                  .catch((error) => {
+                    if (!active.signal.aborted) throw error;
+                    return {
+                      status: 'failed',
+                      text: '',
+                      characters: 0,
+                      included: false,
+                      warnings: [],
+                    };
+                  });
                 if (session.resetting) return;
                 const record = {
                   url,
@@ -194,17 +256,37 @@ export function createDownloadController(
                   processingIncomplete: active.signal.aborted,
                   downloadedAt: new Date().toISOString(),
                 };
-                const checkedExtraction = await checkLanguage(
-                  extraction,
-                  getProject().language || 'none',
-                  { strategy: saved.draft.languageDetector || 'franc' },
-                );
+                let checkedExtraction = extraction;
+                if (!active.signal.aborted) {
+                  const signal = active.signal;
+                  await new Promise((resolve, reject) => {
+                    const abort = () => resolve(undefined);
+                    signal.addEventListener('abort', abort, { once: true });
+                    checkLanguage(extraction, getProject().language || 'none', {
+                      strategy: saved.draft.languageDetector || 'franc',
+                    })
+                      .then((result) => {
+                        if (!signal.aborted) checkedExtraction = result;
+                        resolve(undefined);
+                      }, reject)
+                      .finally(() => signal.removeEventListener('abort', abort));
+                  });
+                }
                 const doc = {
                   url,
                   filename,
                   textFilename: filename.replace(/^pages\//, 'corpus/').replace(/\.[^.]+$/, '.txt'),
-                  extraction: checkedExtraction,
+                  extraction: active.signal.aborted
+                    ? {
+                        status: /** @type {const} */ ('failed'),
+                        text: '',
+                        characters: 0,
+                        included: false,
+                        warnings: ['Download paused before processing finished.'],
+                      }
+                    : checkedExtraction,
                 };
+                record.processingIncomplete = active.signal.aborted;
                 remember(
                   await storage.saveDocument(session.projectId, record, doc, response.bytes),
                 );
@@ -212,7 +294,7 @@ export function createDownloadController(
                 if (session.resetting) return;
                 if (downloaded || error.name === 'QuotaExceededError') throw error;
                 const message = session.stopping
-                  ? 'Stopped by user'
+                  ? 'Paused by user'
                   : timedOut
                     ? `Timed out after ${settings.downloadSeconds} seconds`
                     : error.message;
@@ -238,24 +320,27 @@ export function createDownloadController(
                 if (session.controller === active) session.controller = null;
               }
             },
-            { wait: true, propagate: true },
+            { wait: true, propagate: true, signal: pauseRun.signal },
           );
           if (session.resetting) return;
-          activeFeedback.visited.add(url);
-          processed++;
-          ui.progress.value = processed;
-          await storage.saveBatch(session.projectId, { processed });
-          session.metadataRevision++;
-          session.state.batch.processed = processed;
-          await publishDownloadFeedback('download-feedback-progress', {
-            phase: session.stopping ? 'stopping' : 'downloading',
-          });
           if (!completed) {
             session.stopping = true;
             break;
           }
-          if (!session.stopping) await new Promise((resolve) => setTimeout(resolve, 500));
+          activeFeedback.visited.add(url);
+          processed++;
+          await storage.saveBatch(session.projectId, { processed });
+          session.metadataRevision++;
+          session.state.batch.processed = processed;
+          if (!session.stopping) currentURL = '';
+          updateControls();
+          await publishDownloadFeedback('download-feedback-progress', {
+            phase: session.stopping ? 'stopping' : 'downloading',
+          });
+          if (!session.stopping) await pace(pauseRun.signal);
         }
+        finishing = true;
+        updateControls();
         if (!session.resetting) {
           await refreshMetadata();
           const message = completionMessage(session.stopping);
@@ -280,8 +365,9 @@ export function createDownloadController(
       await publishDownloadFeedback('download-feedback-finish', { state: 'interrupted' });
     } finally {
       activeFeedback = null;
+      pauseRun = null;
+      currentURL = '';
       session.downloading = false;
-      ui.stop.disabled = true;
       if (!session.resetting) {
         await notifyWorkspace();
         await refreshActivity();
@@ -292,5 +378,5 @@ export function createDownloadController(
     }
   }
 
-  return { start, publish: publishDownloadFeedback };
+  return { start, pause, canPause, currentURL: () => currentURL };
 }

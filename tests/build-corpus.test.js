@@ -28,7 +28,7 @@ test('Build Corpus skips saved originals, retries download failures, and maintai
     const reopened = await workspace('build'); assert.equal(reopened.get('start').disabled, true);
     assert.equal(reopened.get('documents-count').textContent, '2 documents'); assert.equal(reopened.get('included-count').textContent, '1 included');
     await reopened.input('urls', reopened.get('urls').value + '\nhttps://example.org/new'); assert.equal(reopened.get('start').disabled, false);
-    assert.equal(reopened.get('start').textContent, 'Download URLs');
+    assert.equal(reopened.get('download-start-label').textContent, 'Download URLs');
   } finally { delete globalThis.indexedDB; }
 });
 

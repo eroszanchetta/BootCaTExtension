@@ -33,7 +33,8 @@ test('a completed run with six failed requests offers explicit retries and keeps
       failed = Array.from({ length: 6 }, (_, i) => `https://example.org/failed${i}`);
     await app.input('urls', [good, ...failed].join('\n'));
     await app.click('start');
-    assert.equal(app.get('start').textContent, 'Retry failed downloads');
+    assert.equal(app.get('download-list-count').textContent, '1/7 downloaded · 6 failed');
+    assert.equal(app.get('download-start-label').textContent, 'Retry failed downloads');
     assert.equal(app.get('start').disabled, false);
     const original = (await storage.loadWorkspace('failed-retries')).entries.find(
       (entry) => entry.url === good,
@@ -42,8 +43,9 @@ test('a completed run with six failed requests offers explicit retries and keeps
       const before = app.fetched.length;
       await app.click('start');
       assert.deepEqual(app.fetched.slice(before), failed);
-      assert.equal(app.get('start').textContent, 'Retry failed downloads');
+      assert.equal(app.get('download-start-label').textContent, 'Retry failed downloads');
       assert.equal((await storage.loadWorkspace('failed-retries')).batch.state, 'idle');
+      assert.equal(app.get('download-list-count').textContent, '1/7 downloaded · 6 failed');
       assert.equal(
         (await storage.loadWorkspace('failed-retries')).entries.find((entry) => entry.url === good)
           .doc.filename,
@@ -51,15 +53,16 @@ test('a completed run with six failed requests offers explicit retries and keeps
       );
     }
     const reopened = await workspace('failed-retries');
-    assert.equal(reopened.get('start').textContent, 'Retry failed downloads');
+    assert.equal(reopened.get('download-start-label').textContent, 'Retry failed downloads');
+    assert.equal(reopened.get('download-list-count').textContent, '1/7 downloaded · 6 failed');
     await reopened.input('urls', [good, ...failed, 'https://example.org/new'].join('\n'));
-    assert.equal(reopened.get('start').textContent, 'Download URLs');
+    assert.equal(reopened.get('download-start-label').textContent, 'Download URLs');
   } finally {
     delete globalThis.indexedDB;
   }
 });
 
-test('Stop suppresses ready-to-export guidance until unfinished URLs resume; partial export remains available', async () => {
+test('Pause suppresses ready-to-export guidance until unfinished URLs resume; partial export remains available', async () => {
   globalThis.indexedDB = new IDBFactory();
   let active;
   try {
@@ -80,13 +83,15 @@ test('Stop suppresses ready-to-export guidance until unfinished URLs resume; par
     await app.input('urls', urls.join('\n'));
     active = app.click('start');
     await waitFor(() => app.fetched.length === 2);
+    assert.equal(app.get('download-list-count').textContent, '1/3 downloaded');
+    assert.equal(app.get('download-current-url').textContent, urls[1]);
     await app.click('stop');
     await active;
-    assert.equal(app.get('start').textContent, 'Resume downloads');
+    assert.equal(app.get('download-start-label').textContent, 'Resume downloads');
     assert.equal(app.get('export-guidance').hidden, true);
     assert.equal(app.get('export').disabled, false, 'a deliberate partial export stays possible');
     const resumed = await workspace('stop-guidance');
-    assert.equal(resumed.get('start').textContent, 'Resume downloads');
+    assert.equal(resumed.get('download-start-label').textContent, 'Resume downloads');
     assert.equal(resumed.get('export-guidance').hidden, true);
     await resumed.click('start');
     assert.deepEqual(resumed.fetched, urls.slice(1));
@@ -96,6 +101,69 @@ test('Stop suppresses ready-to-export guidance until unfinished URLs resume; par
       resumed.get('export-guidance-title').textContent,
       'Your corpus is ready to export.',
     );
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+test('pause during extraction keeps the original uncounted and resume fetches the interrupted URL again', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  let active;
+  try {
+    let attempts = 0,
+      signal;
+    const url = 'https://example.org/extract';
+    const app = await workspace('pause-extraction', {
+      extractor: async (bytes, type, options) => {
+        signal = options.signal;
+        if (++attempts === 1)
+          await new Promise((resolve, reject) =>
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+          );
+        return {
+          status: 'ok',
+          text: 'Complete text',
+          characters: 13,
+          included: true,
+          warnings: [],
+        };
+      },
+    });
+    await app.input('urls', url);
+    active = app.click('start');
+    await waitFor(() => attempts === 1);
+    await app.click('stop');
+    assert.equal(signal.aborted, true);
+    await active;
+    const paused = (await storage.readDownloadTarget('pause-extraction', url)).entry;
+    assert.equal(paused.record.processingIncomplete, true);
+    assert.ok(await storage.readOriginal('pause-extraction', paused.doc.filename));
+    assert.equal(app.get('download-list-count').textContent, '0/1 downloaded');
+    await app.click('start');
+    assert.deepEqual(app.fetched, [url, url]);
+    assert.equal(app.get('download-list-count').textContent, '1/1 downloaded');
+  } finally {
+    await active;
+    delete globalThis.indexedDB;
+  }
+});
+
+test('deleting the last failed request updates the list counter and disables Retry', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    const url = 'https://example.org/failure';
+    const app = await workspace('delete-last-retry', {
+      fetch: async () => {
+        throw new Error('HTTP 403');
+      },
+    });
+    await app.input('urls', url);
+    await app.click('start');
+    assert.equal(app.get('download-list-count').textContent, '0/1 downloaded · 1 failed');
+    await app.get('problem-results').children[0].children[3].children[0].handlers.click();
+    assert.equal(app.get('start').disabled, true);
+    assert.equal(app.get('download-list-count').textContent, '0/0 downloaded');
+    assert.equal((await storage.loadWorkspace('delete-last-retry')).draft.urls, '');
   } finally {
     delete globalThis.indexedDB;
   }

@@ -37,7 +37,7 @@ export function createDocumentRenderer(
   function errorTip(record) {
     if (record.errorCode === 'DOWNLOAD_TOO_LARGE') return record.error;
     if (record.outcome === 'cancelled')
-      return 'Stopped by user. Click Resume downloads to try again.';
+      return 'Paused by user. Click Resume downloads to try again.';
     return 'Could not download page. Open it manually, then use “Add this page to corpus” in the BootCaT popup, or download the file and choose “Import downloaded file”.';
   }
   function markPreviewRow(url, row) {
@@ -76,7 +76,9 @@ export function createDocumentRenderer(
       summary.textContent = 'Details';
       const reason = document.createElement('p');
       reason.textContent =
-        record.error || (record.httpStatus ? `HTTP ${record.httpStatus}` : 'Download interrupted');
+        (record.outcome === 'cancelled' && record.error === 'Stopped by user'
+          ? 'Paused by user'
+          : record.error) || (record.httpStatus ? `HTTP ${record.httpStatus}` : 'Download paused');
       details.append(summary, reason);
       result.append(details);
     } else {
