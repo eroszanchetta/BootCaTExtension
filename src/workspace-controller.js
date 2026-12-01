@@ -1,3 +1,4 @@
+import { createUIEffects, revealTarget } from './ui-effects.js';
 import { planDownloads } from './download-plan.js';
 import { presentOperationFeedback, recoveredTextOutcome } from './operation-feedback.js';
 import { needsAttention, resolutionMessage } from './document-assessment.js';
@@ -128,6 +129,8 @@ export function initWorkspace({
   );
 
   let lastURLRemoval;
+  let cancelDocumentJump = () => {};
+  const urlListEffects = createUIEffects({ clock });
   const urlList = initURLListUI?.({
     root: document,
     input: ui.urls,
@@ -136,6 +139,7 @@ export function initWorkspace({
     canRemove: (url) => session.ready && !session.resetting && !isDocumentBusy(url),
     change: removeURL,
     undo: undoURLRemoval,
+    showDocument: showURLDocument,
     report,
   });
 
@@ -216,6 +220,7 @@ export function initWorkspace({
       session.running = session.downloading = session.importing = false;
       updateControls();
       invalidateArchive();
+      urlListEffects.destroy();
       lastURLRemoval = undefined;
       ui.urls.value = '';
       urlList?.render([], undefined);
@@ -379,6 +384,31 @@ export function initWorkspace({
     document.getElementById('urls-counter').textContent =
       `${count.toLocaleString()} URL${count === 1 ? '' : 's'}`;
     ui['urls-warning'].textContent = urlListWarning(count, session.currentSettings.urlWarning);
+  }
+  function showURLDocument(url) {
+    cancelDocumentJump();
+    if (session.resetting || !rows.get(url)) return;
+    openWorkspaceSection('review-section');
+    const openList = (row) => {
+      const panel = document.getElementById(
+        row.parentNode.id === 'results' ? 'documents-section' : 'attention-section',
+      );
+      panel.hidden = false;
+      panel.open = true;
+    };
+    openList(rows.get(url));
+    cancelDocumentJump = urlListEffects.afterLayout(() => {
+      const row = rows.get(url);
+      if (!row?.isConnected || session.resetting || document.querySelector('dialog[open]')) return;
+      openList(row);
+      revealTarget(row, {
+        scroll: { block: 'center', inline: 'nearest', behavior: 'instant' },
+        belowHeader: true,
+        root: document,
+        viewport: window,
+      });
+      row.querySelector('.preview-button')?.focus({ preventScroll: true });
+    });
   }
   function applyURLChange({ urls, removed }) {
     if (session.resetting) return;

@@ -16,6 +16,7 @@ const files = [
   'src/recovery-controller.js',
   'src/recovery-feedback.js',
   'src/url-list-ui.js',
+  'src/trash-icon.js',
   'src/contracts.js',
   'src/corpus-selection.js',
   'src/operation-feedback.js',
