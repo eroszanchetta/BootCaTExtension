@@ -558,7 +558,6 @@ const assert = require('node:assert/strict');
               document.querySelector('#search-section').scrollIntoView({ behavior: 'instant' });
             }, outcome);
             await workspace.waitForFunction(() => !document.querySelector('#collect-project-tabs').disabled);
-            const before = await workspace.evaluate(() => scrollY);
             await workspace.locator('#collect-project-tabs').evaluate(button => button.click());
             await workspace.evaluate(() => finishCollectionTest());
             await workspace.waitForFunction(() => document.querySelector('#project-tab-status').textContent.startsWith('Finished.') || document.querySelector('#project-tab-status').textContent.startsWith('Stopped.'));
@@ -576,7 +575,7 @@ const assert = require('node:assert/strict');
               assert.equal(await workspace.locator('.collection-details').evaluate(panel => panel.open), false);
             } else {
               assert.equal(await workspace.locator('#urls-section .workspace-panel').evaluate(panel => panel.open), false);
-              assert.ok(Math.abs(await workspace.evaluate(() => scrollY) - before) <= 2, `${name}: partial/stopped collection stays for review`);
+              assert.equal(await workspace.evaluate(() => collectionReveals), 0, `${name}: partial/stopped collection stays for review`);
             }
             await workspace.evaluate(() => collectionTest.destroy());
           }
