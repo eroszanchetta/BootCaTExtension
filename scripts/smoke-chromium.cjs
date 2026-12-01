@@ -654,6 +654,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.waitForFunction(url => [...document.querySelectorAll('#results a')].some(link => link.href === url), concurrentURLs[1]);
     assert.equal(await page.inputValue('#preview-text'), concurrentEdit);
     assert.equal(pendingCorpusResponses.has('blocked'), true, 'recovery must appear before the batch ends');
+    await page.waitForFunction(() => document.querySelector('#document-import-status').textContent === 'Download recovered');
+    await page.locator('#document-import-feedback').waitFor({ state: 'visible' });
+    await page.locator('#show-imported-document').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#text-review-dialog').evaluate(dialog => dialog.open), true);
+    await parallelWorkspace.waitForFunction(() => document.querySelector('#document-import-status').textContent === 'Download recovered' && !document.querySelector('#document-import-feedback').hidden);
     await page.click('#text-review-save');
     await page.waitForFunction(() => document.querySelector('#text-review-status').textContent.startsWith('Text saved'));
     await closeTextReview(); await openIssues();
@@ -661,6 +666,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const concurrentChooser = page.waitForEvent('filechooser'); await uploadRow.locator('.import-document-button').click();
     await (await concurrentChooser).setFiles({ name: 'recovered.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfFixture()) });
     await page.waitForFunction(url => [...document.querySelectorAll('#results a')].some(link => link.href === url), concurrentURLs[2]);
+    await page.waitForFunction(() => document.querySelector('#document-import-status').textContent === 'Download recovered');
     assert.equal(pendingCorpusResponses.has('blocked'), true);
     await search.goto(concurrentURLs[4]);
     assert.equal((await page.evaluate(tabId => (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'save-page', tabId }), tabId)).ok, true);
@@ -932,6 +938,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       const row = [...document.querySelectorAll('#results tr')].find(row => row.querySelector('a')?.href === url);
       return row?.classList.contains('recovery-success') && row.getBoundingClientRect().top >= document.querySelector('.workspace-header').getBoundingClientRect().bottom;
     }, pdfOrigin + '/always-blocked.pdf');
+    await page.waitForFunction(() => document.querySelector('#document-import-feedback').hidden && document.querySelector('#show-imported-document').hidden);
+    assert.equal(await page.locator('#document-import-status').innerText(), '');
+    assert.equal(await localRow.locator('.document-import-feedback').count(), 0);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    assert.equal(await page.locator('#document-import-feedback').isVisible(), false, 'passive refresh does not replay acknowledged recovery');
     assert.equal(await page.locator('#review-lists tbody tr').count(), 2, 'recovery must replace failed rows');
     await page.fill('#urls', `${pdfOrigin}/session-document\n${pdfOrigin}/always-blocked.pdf\n${pdfOrigin}/always-blocked.docx`);
     await page.click('#start');
@@ -1034,6 +1045,20 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await waitForFinished();
     assert.equal(await page.locator('#problem-results tr').count(), 1);
     assert.equal(await page.locator('#problem-results input[type="checkbox"]').isChecked(), false);
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await page.selectOption('#project-language', 'none');
+      await page.click('#recheck-language');
+      await page.waitForFunction(() => document.querySelectorAll('#results tr').length === 1 && !document.querySelector('#recheck-language').disabled);
+      await page.waitForFunction(() => document.querySelector('#document-import-status').textContent.includes('Language'));
+      assert.equal(await page.locator('#show-imported-document').isVisible(), true);
+      await page.selectOption('#project-language', 'ita');
+      await page.click('#recheck-language');
+      await page.waitForFunction(() => document.querySelectorAll('#problem-results tr').length === 1 && !document.querySelector('#recheck-language').disabled);
+      assert.equal(await page.locator('#document-import-feedback').isVisible(), false);
+      assert.equal(await page.locator('#show-imported-document').isVisible(), false);
+      assert.equal(await page.locator('#document-import-status').innerText(), '');
+      assert.equal(await page.locator('#review-lists .document-import-feedback').count(), 0);
+    }
     await openIssues();
     assert.match(await page.locator('#problem-results').innerText(), /Detected English/);
     await page.click('#problem-results .preview-button');

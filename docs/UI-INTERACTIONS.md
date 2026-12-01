@@ -1,7 +1,8 @@
 # UI feedback and interaction ownership (M6)
 
 M6 consolidates effect lifetimes and operation presentation without changing the
-2.2 wording, colors, durations, saved project format or dialog decisions.
+2.2 wording, colors, durations, saved project format or dialog decisions. The 2.21
+WP3 follow-up below refines recovery feedback timing and acknowledgement.
 
 ## Interaction inventory
 
@@ -18,8 +19,9 @@ M6 consolidates effect lifetimes and operation presentation without changing the
 | Project chooser / name | Native modal; New project / name input initially focused | Existing validation focuses invalid field; accepted replacement resets workspace | Busy/project identity guards and confirmation remain in project-ui |
 | Confirmation / project replacement | Native modal; Cancel initially focused, fresh cancel return value each session | Browser handles trapping, Escape and restoration to prior control | Shared dialog session removes temporary close/save listeners on close or failed opening; callers retain busy and save-before-replacement rules |
 
-Operation feedback persists until the next operation/reset, independently of
-transient highlight expiry. Download receipts have their own persisted run
+Operation feedback persists independently of transient highlight expiry, until
+acknowledged by a successful Show action or cleared by a new recheck/reset.
+Download receipts have their own persisted run
 identity and acknowledgment. They deliberately do not share a generic banner.
 Manual intervention hand icons and tooltips remain driven by saved actions.
 
@@ -30,8 +32,10 @@ Manual intervention hand icons and tooltips remain driven by saved actions.
   row replacement. Destroy effects and highlights when their owner is reset.
 - `export-reveal.js`: user-initiated export navigation and its small-area highlight.
 - `recovery-feedback.js`: deferred automatic navigation, latest operation, explicit
-  Show document and row lookup after layout. Never focus recovered rows.
-- `operation-feedback.js`: file/manual-text outcomes and shared message/tone
+  Show document and row lookup after layout. Its optional `onAcknowledged` callback
+  runs only after the user's Show action reveals the current connected row, not
+  after the automatic reveal or while a dialog/picker blocks it. Never focus recovered rows.
+- `operation-feedback.js`: file/capture/manual-text outcomes and shared message/tone
   presentation. Assessment remains in document-assessment; current file-import
   language-first and manual-text length-first warning priorities are preserved.
 - `dialog-session.js`: temporary confirmation session, native focus conventions
@@ -41,6 +45,36 @@ Manual intervention hand icons and tooltips remain driven by saved actions.
 Highlight CSS is unchanged. Reduced motion keeps a static row color for the same
 two-second lifetime; export highlighting is already static. Sticky menu height
 continues to come from ResizeObserver, including when navigation wraps.
+
+## 2.21 WP3 feedback lifecycle
+
+Committed capture/import/recovery outcomes do not wait for an unrelated download
+batch. Captures publish one outcome as each document commits; rechecks still group
+their resolved outcomes at the end of the check. Remaining issues retain warning
+feedback and their issue rows. Message generation never changes inclusion.
+
+Before reading saved texts for a recheck, the workspace clears import/recovery row
+messages, the banner, pending grouped resolutions, highlights and queued Show
+targets. A later operation cancels its predecessor's queued reveal. Row replacement
+is resolved through a fresh lookup after layout; missing/disconnected targets are
+not acknowledged. The outcome opens Build Corpus without scrolling or focusing;
+dialogs and native pickers still defer the row reveal. Explicit Show acknowledgement clears only the associated
+transient messages/actions; highlights may finish their normal lifetime. Saved
+originals, text, provenance and audit records are untouched. Passive metadata
+refreshes do not replay messages, and invalidated/deleted rows lose stale feedback.
+
+When another workspace wins the capture lock, its committed outcome travels in
+the existing `workspaceRevision` notification. Receivers verify the current
+capture ID, original filename, text-edit revision and language-check timestamp
+before presenting it. Each window consumes a capture outcome once. This is a
+transient event: startup/passive restore never reads it back, and it is not part
+of project archives or document provenance.
+
+The public workspace regression tests cover blocked downloads with capture,
+local-file and manual-text outcomes, grouped rechecks and acknowledgement cleanup.
+`recovery-reveal.test.js` covers deferred/missing/replaced targets, repeated Show,
+new operations and teardown with a controlled layout clock. Native browser checks
+exercise the same reveal lifecycle and repeated language changes.
 
 ## Validation and short manual checklist
 

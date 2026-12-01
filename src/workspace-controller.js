@@ -142,6 +142,9 @@ export function initWorkspace({
 
   const documentImportMessages = new Map(),
     pendingResolutions = new Map();
+  const feedbackSender = crypto.randomUUID(),
+    seenCaptureFeedback = new Set();
+  let feedbackRevision = 0;
   const rows = new Map(),
     controls = new Map(),
     documentJobs = new Map(),
@@ -571,11 +574,20 @@ export function initWorkspace({
     await session.textReview.open(doc.url);
   }
   function documentImportMessage(url, message, tone = 'hint') {
+    if (session.resetting) return;
+    feedbackRevision++;
+    // A new message replaces the previous operation's reveal action, including
+    // one deferred behind an editor or native file picker.
+    session.recoveryFeedback?.begin();
+    pendingResolutions.delete(url);
     session.documentImportStatus = { url, message, tone };
     documentImportMessages.set(url, session.documentImportStatus);
     const banner = document.getElementById('document-import-feedback');
     banner.hidden = false;
     presentOperationFeedback(banner, session.documentImportStatus, ui['document-import-status']);
+    // Keep the outcome available even if a dialog defers the row reveal.
+    // Opening this disclosure does not scroll or change keyboard focus.
+    openWorkspaceSection('review-section');
     const control = controls.get(url);
     if (control && !control.importFeedback) {
       const hint = document.createElement('p');
@@ -585,6 +597,38 @@ export function initWorkspace({
     }
     const feedback = control?.importFeedback;
     if (feedback) presentOperationFeedback(feedback, session.documentImportStatus);
+  }
+  function clearDocumentFeedback(urls) {
+    const targets = urls || [...documentImportMessages.keys()];
+    for (const url of targets) {
+      documentImportMessages.delete(url);
+      pendingResolutions.delete(url);
+      const control = controls.get(url);
+      control?.importFeedback?.remove();
+      if (control) control.importFeedback = null;
+    }
+    if (!urls || targets.includes(session.documentImportStatus.url)) {
+      session.documentImportStatus = { url: null, message: '' };
+      const banner = document.getElementById('document-import-feedback');
+      banner.hidden = true;
+      banner.removeAttribute('data-state');
+      ui['document-import-status'].textContent = '';
+    }
+  }
+  function forgetDocumentFeedback(url) {
+    clearDocumentFeedback([url]);
+    session.recoveryFeedback?.forget(url);
+  }
+  function clearChangedDocumentFeedback(previous, entry) {
+    if (
+      previous &&
+      (previous.doc?.filename !== entry.doc?.filename ||
+        (previous.doc?.editRevision || 0) !== (entry.doc?.editRevision || 0) ||
+        JSON.stringify(previous.doc?.extraction.languageCheck) !==
+          JSON.stringify(entry.doc?.extraction.languageCheck) ||
+        needsAttention(previous) !== needsAttention(entry))
+    )
+      forgetDocumentFeedback(entry.url);
   }
   ui['import-document-picker'].addEventListener('cancel', () => {
     session.pickingDocument = false;
@@ -613,6 +657,10 @@ export function initWorkspace({
     session.metadataRevision++;
     const index = session.entries.findIndex((item) => item.url === entry.url);
     const previous = session.entries[index];
+    clearChangedDocumentFeedback(previous, entry);
+    if (needsAttention(entry)) {
+      pendingResolutions.delete(entry.url);
+    }
     if (feedback && previous && needsAttention(previous) && !needsAttention(entry)) {
       const message = resolution || resolutionMessage(previous, entry);
       pendingResolutions.set(entry.url, message);
@@ -628,21 +676,21 @@ export function initWorkspace({
     invalidateArchive();
     updateCounts();
   }
-  function flushResolutions() {
+  function flushResolutions({ duringImport = false, onlyURL } = {}) {
     if (
       session.resetting ||
       session.running ||
-      session.downloading ||
-      session.importing ||
+      (session.importing && !duringImport) ||
       !pendingResolutions.size
     )
-      return;
-    const items = [...pendingResolutions].filter(([url]) => {
+      return false;
+    const candidates = [...pendingResolutions].filter(([url]) => !onlyURL || url === onlyURL);
+    const items = candidates.filter(([url]) => {
       const entry = session.entries.find((item) => item.url === url);
       return entry && !needsAttention(entry);
     });
-    pendingResolutions.clear();
-    if (!items.length) return;
+    for (const [url] of candidates) pendingResolutions.delete(url);
+    if (!items.length) return false;
     const [url, message] = items[0];
     const same = items.every(([, value]) => value === message);
     documentImportMessage(
@@ -655,6 +703,7 @@ export function initWorkspace({
       'success',
     );
     session.recoveryFeedback?.show({ url, urls: items.map(([url]) => url), tone: 'success' });
+    return true;
   }
   async function restore({ draft = true } = {}) {
     if (session.resetting) return;
@@ -663,7 +712,13 @@ export function initWorkspace({
     if (session.ready) {
       revealAddedURLs(session.state.draft.urls, saved.draft.urls);
       const previous = new Map(session.entries.map((entry) => [entry.url, entry]));
-      for (const entry of saved.entries) revealAddedDocument(previous.get(entry.url), entry);
+      for (const entry of saved.entries) {
+        const old = previous.get(entry.url);
+        revealAddedDocument(old, entry);
+        clearChangedDocumentFeedback(old, entry);
+        previous.delete(entry.url);
+      }
+      for (const url of previous.keys()) forgetDocumentFeedback(url);
     }
     revokeArchive();
     session.state = saved;
@@ -692,13 +747,47 @@ export function initWorkspace({
     session.projectTabsUI?.refresh();
     session.portableUI?.refresh?.();
   }
-  async function notifyWorkspace() {
+  async function notifyWorkspace({ captureFeedback } = {}) {
     if (session.resetting || !ext.storage.local?.set) return;
     try {
       await ext.storage.local.set({
-        workspaceRevision: { projectId: session.projectId, revision: crypto.randomUUID() },
+        workspaceRevision: {
+          projectId: session.projectId,
+          revision: crypto.randomUUID(),
+          sender: feedbackSender,
+          ...(captureFeedback ? { captureFeedback } : {}),
+        },
       });
     } catch {}
+  }
+  async function receiveCaptureFeedback(outcome) {
+    if (
+      !outcome?.captureId ||
+      seenCaptureFeedback.has(outcome.captureId) ||
+      !session.ready ||
+      session.running ||
+      session.resetting
+    )
+      return;
+    if (!['success', 'warning'].includes(outcome.tone) || typeof outcome.message !== 'string')
+      return;
+    const revision = ++feedbackRevision;
+    const { entry } = await storage.readDownloadTarget(session.projectId, outcome.url);
+    if (
+      session.resetting ||
+      revision !== feedbackRevision ||
+      !entry?.doc ||
+      entry.doc.captureId !== outcome.captureId ||
+      entry.doc.filename !== outcome.filename ||
+      (entry.doc.editRevision || 0) !== outcome.editRevision ||
+      entry.doc.extraction.languageCheck?.checkedAt !== outcome.checkedAt ||
+      needsAttention(entry) !== (outcome.tone === 'warning')
+    )
+      return;
+    seenCaptureFeedback.add(outcome.captureId);
+    remember(entry, { keepPreview: true, feedback: false });
+    documentImportMessage(entry.url, outcome.message, outcome.tone);
+    session.recoveryFeedback?.show({ url: entry.url, tone: outcome.tone });
   }
   async function applyProjectOptionsFeedback() {
     const saved = await storage.loadWorkspace(session.projectId);
@@ -728,12 +817,14 @@ export function initWorkspace({
       for (const entry of saved.entries) {
         revealAddedDocument(previous.get(entry.url), entry);
         if (JSON.stringify(previous.get(entry.url)) !== JSON.stringify(entry)) {
+          clearChangedDocumentFeedback(previous.get(entry.url), entry);
           if (!inclusionJobs.has(entry.url)) renderRow(entry);
           changed = true;
         }
         previous.delete(entry.url);
       }
       for (const url of previous.keys()) {
+        forgetDocumentFeedback(url);
         rows.get(url)?.remove();
         rows.delete(url);
         controls.delete(url);
@@ -891,6 +982,10 @@ export function initWorkspace({
   );
   ui['recheck-language'].addEventListener('click', () =>
     work(async () => {
+      pendingResolutions.clear();
+      feedbackRevision++;
+      session.recoveryFeedback?.begin({ clearHighlights: true });
+      clearDocumentFeedback();
       await flushWrites();
       const target = projectUI.snapshot().language || 'none';
       const saved = await storage.loadWorkspace(session.projectId),
@@ -939,13 +1034,15 @@ export function initWorkspace({
       if (id === 'urls') warnURLs();
     });
   }
-  ext.storage.onChanged.addListener((changes, area) => {
+  ext.storage.onChanged.addListener(async (changes, area) => {
     if (area !== 'local' || session.resetting) return;
     if (changes[SETTINGS_KEY]) loadSettings().catch(report);
     if (changes.captureRevision) importSavedPages();
-    if (changes.workspaceRevision?.newValue?.projectId === session.projectId) {
-      if (changes.workspaceRevision.newValue.reason === 'corpus-options')
-        applyProjectOptionsFeedback().catch(report);
+    const update = changes.workspaceRevision?.newValue;
+    if (update?.projectId && update.projectId === session.projectId) {
+      if (update.captureFeedback && update.sender !== feedbackSender)
+        await receiveCaptureFeedback(update.captureFeedback).catch(report);
+      if (update.reason === 'corpus-options') applyProjectOptionsFeedback().catch(report);
       else refreshActivity();
     }
   });
@@ -1080,6 +1177,7 @@ export function initWorkspace({
       });
       session.recoveryFeedback = initRecoveryFeedback({
         getRow: (url) => rows.get(url),
+        onAcknowledged: ({ url, urls }) => clearDocumentFeedback(urls || [url]),
         isBlocked: () =>
           session.resetting || session.pickingDocument || !!document.querySelector('dialog[open]'),
       });

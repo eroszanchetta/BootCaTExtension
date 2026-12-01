@@ -206,7 +206,16 @@ export async function workspace(projectId, options = {}) {
     },
     getExtensionAPI: () => ({
       storage: {
-        local: { get: async (key) => ({ [key]: local[key] }) },
+        local: {
+          get: async (key) => ({ [key]: local[key] }),
+          ...(options.onWorkspaceRevision
+            ? {
+                set: async (patch) => {
+                  if (patch.workspaceRevision) options.onWorkspaceRevision(patch.workspaceRevision);
+                },
+              }
+            : {}),
+        },
         onChanged: {
           addListener(fn) {
             listeners.push(fn);
@@ -241,13 +250,16 @@ export async function workspace(projectId, options = {}) {
     guardFileDropNavigation,
     recoveryOutcome,
     preserveRecoveryInclusion,
-    initRecoveryFeedback: () => ({
-      begin() {},
-      forget() {},
-      show: (value) => options.onRecoveryFeedback?.(value),
-      apply() {},
-      destroy() {},
-    }),
+    initRecoveryFeedback: (config) => {
+      options.onRecoveryFeedbackInit?.(config);
+      return {
+        begin: () => options.onRecoveryFeedbackBegin?.(),
+        forget() {},
+        show: (value) => options.onRecoveryFeedback?.(value),
+        apply() {},
+        destroy() {},
+      };
+    },
     initDownloadFeedbackUI: () => ({ destroy() {} }),
     initEngineDefaultUI: () => ({ destroy() {}, refreshSelection() {} }),
     initProjectTabsUI: () => ({ refresh() {}, destroy() {} }),
@@ -317,7 +329,7 @@ export async function workspace(projectId, options = {}) {
       await windowListeners.focus();
     },
     async notify(changes) {
-      for (const listener of listeners) listener(changes, 'local');
+      await Promise.all(listeners.map((listener) => listener(changes, 'local')));
       await waitFor(() => !app.snapshot().running && !app.snapshot().importing);
     },
     beforeUnload: () => {
