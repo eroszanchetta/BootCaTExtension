@@ -362,7 +362,7 @@ async function handle(message) {
       await ext.tabs.update(tabs[0].id, { active: true });
       await ext.windows.update(tabs[0].windowId, { focused: true });
       if (message.section === 'urls-section') await ext.runtime.sendMessage({ type: 'bootcat-review-urls', tabId: tabs[0].id }).catch(() => {});
-    } else await ext.tabs.create({ url: message.section === 'urls-section' ? `${url}#urls-section` : url });
+    } else await ext.tabs.create({ url: message.section === 'urls-section' ? `${url}#review-section` : url });
     return {};
   }
   if (message.type === "clear-collections") return serialize(async () => {

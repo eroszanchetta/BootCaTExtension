@@ -9,7 +9,6 @@ const files = [
   'src/app.js',
   'src/workspace-controller.js',
   'src/workspace-services.js',
-  'src/document-renderer.js',
   'src/download-controller.js',
   'src/download-feedback-ui.js',
   'src/download-plan.js',

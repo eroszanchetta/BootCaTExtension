@@ -50,7 +50,7 @@ test('project download feedback compares complete project data, persists across 
     const extraction = { status: 'ok', included: true, text: 'Original text', characters: 13, warnings: [] };
     await storage.saveDocument(project.id, { url, filename, outcome: 'downloaded' }, { url, filename, textFilename: 'corpus/document.txt', extraction }, new Blob(['original']));
     await reopened.refresh(); assert.equal(reopened.isSaved(), false); await reopened.save();
-    await storage.setIncluded(project.id, url, false); await reopened.refresh(); assert.equal(reopened.isSaved(), false); await reopened.save();
+    await storage.saveDraft(project.id, { urls: url }); await reopened.refresh(); assert.equal(reopened.isSaved(), false); await reopened.save();
     await storage.saveEditedText(project.id, url, { filename, revision: 0 }, 'Edited text', { ...extraction, text: undefined, included: false, characters: 11 });
     await reopened.refresh(); assert.equal(reopened.isSaved(), false); await reopened.save();
     project.name = 'Renamed project'; await reopened.refresh(); assert.equal(reopened.isSaved(), false); await reopened.save();

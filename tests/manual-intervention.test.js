@@ -13,10 +13,9 @@ test('manual actions survive later language checks, text edits and portable/corp
     const extraction={status:'ok',included:true,characters:4,text:'Text',warnings:[]};
     let entry=await store.saveDocument(project.id,{url,filename,outcome:'downloaded'},{url,filename,textFilename:'corpus/source.txt',extraction},new Blob(['Source']));
     assert.deepEqual(manualActions(entry),[]);
-    await store.setIncluded(project.id,url,false);
-    entry=await store.saveLanguageCheck(project.id,url,filename,{outcome:'mismatch',accepted:true},true);
-    entry=await store.saveLanguageCheck(project.id,url,filename,{outcome:'disabled',accepted:false},true,{manualRecheck:true});
-    assert.deepEqual(manualActions(entry),['inclusion-change','language-override','language-recheck']);
+    entry=await store.saveLanguageCheck(project.id,url,filename,{outcome:'mismatch'});
+    entry=await store.saveLanguageCheck(project.id,url,filename,{outcome:'disabled'},{manualRecheck:true});
+    assert.deepEqual(manualActions(entry),['language-recheck']);
     entry=await store.saveEditedText(project.id,url,{filename,revision:0},'Manual text',{...extraction,text:undefined,textSource:'manual',characters:11});
     assert.ok(manualActions(entry).includes('text-edit'));
     const restored=await openProjectArchive(await makeProjectArchive(await store.snapshotStoredProject(project)));
@@ -24,7 +23,7 @@ test('manual actions survive later language checks, text edits and portable/corp
     assert.deepEqual(extractionMetadata([entry.doc])[0].manualInterventions,entry.doc.manualInterventions);
   } finally {delete globalThis.indexedDB;}
 });
-test('legacy capture/import/edit/override metadata is recognized without rewriting it',()=>{
+test('legacy capture/import/edit metadata is recognized without rewriting it',()=>{
   const entry={record:{outcome:'captured',source:'local-file',previousAttempt:{outcome:'captured',source:'browser-tab'}},doc:{editRevision:1,extraction:{recovery:{method:'manual-text'},languageCheck:{accepted:true}}}};
-  assert.deepEqual(manualActions(entry),['file-import','browser-capture','manual-text','language-override']);
+  assert.deepEqual(manualActions(entry),['file-import','browser-capture','manual-text']);
 });

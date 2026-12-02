@@ -28,26 +28,19 @@ async function seedProject() {
     await store.saveDocument(project.id, { url, filename, outcome: 'downloaded', contentType: 'text/html' },
       { url, filename, textFilename: `corpus/${index + 1}-${name}.txt`, extraction }, original(name));
   }
-  await store.setIncluded(project.id, urls[2], false);
 }
 async function state(id) {
   return (await store.loadWorkspace(id)).entries.map(entry => ({
-    url: entry.url, included: entry.doc?.extraction.included ?? false,
+    url: entry.url, usable: entry.doc?.extraction.status === 'ok',
     issue: !entry.doc || entry.doc.extraction.status !== 'ok' || hasDocumentWarning(entry.doc.extraction)
   }));
 }
 
-test('2.2 baseline: combined issues, manual choices and recovered edits survive reopening and portable transfer', async () => {
+test('2.21 baseline: combined issues and recovered edits survive reopening and portable transfer', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
     await seedProject();
-    assert.deepEqual(await state(project.id), urls.map((url, index) => ({ url, included: index === 0, issue: [1, 3, 4].includes(index) })));
-    await store.acceptDocumentIssues(project.id, urls[1]);
-    const accepted = (await store.loadWorkspace(project.id)).entries[1].doc;
-    assert.equal(accepted.extraction.languageCheck.accepted, true);
-    assert.equal(accepted.extraction.lengthCheck.accepted, true);
-    assert.deepEqual(accepted.manualInterventions, ['language-override', 'length-override']);
-    // A settings change cannot reinstate an explicitly unchecked document.
+    assert.deepEqual(await state(project.id), urls.map((url, index) => ({ url, usable: index < 3, issue: [1, 3, 4].includes(index) })));
     await store.saveCorpusOptions(project.id, { languageDetector: 'franc' }, 1);
     const failed = (await store.loadWorkspace(project.id)).entries[3].doc;
     const text = 'Recovered è 中文';
@@ -55,7 +48,7 @@ test('2.2 baseline: combined issues, manual choices and recovered edits survive 
     await store.saveEditedText(project.id, urls[3], { filename: failed.filename, revision: 0 }, text, checked);
     await assert.rejects(store.saveDocument(project.id, { url: urls[3], filename: 'pages/retry.html' },
       { ...failed, extraction: { ...checked, text: 'Replacement' } }, original('retry')), /manual text edits/);
-    const expected = urls.map((url, index) => ({ url, included: [0, 1, 3].includes(index), issue: index === 4 }));
+    const expected = urls.map((url, index) => ({ url, usable: index < 4, issue: [1, 4].includes(index) }));
     assert.deepEqual(await state(project.id), expected);
     const snapshot = await store.snapshotStoredProject(project);
     const decoded = await openProjectArchive(await makeProjectArchive(snapshot));
@@ -75,7 +68,7 @@ test('2.2 baseline: combined issues, manual choices and recovered edits survive 
   } finally { delete globalThis.indexedDB; }
 });
 
-test('2.2 corpus export baseline: exact paths, selected texts, retained sources and report structure', async () => {
+test('2.21 corpus export: exact paths, all usable texts, retained sources and report structure', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
     await seedProject();
@@ -84,7 +77,7 @@ test('2.2 corpus export baseline: exact paths, selected texts, retained sources 
     assert.equal(app.downloads(), 1);
     const files = await readPortableZIP(app.archive());
     assert.deepEqual([...files.keys()].sort(), [
-      'Report.xlsx', 'corpus/1-zeta.txt', 'extraction.json',
+      'Report.xlsx', 'corpus/1-zeta.txt', 'corpus/2-alpha.txt', 'corpus/3-beta.txt', 'extraction.json',
       'pages/1-zeta.html', 'pages/2-alpha.html', 'pages/3-beta.html', 'pages/4-gamma.html',
       'project.json', 'raw-pdf/1-zeta.txt', 'raw-text/1-zeta.txt', 'raw-text/2-alpha.txt', 'raw-text/3-beta.txt',
       'results.json', 'searches.json', 'seeds.txt', 'tuples.txt', 'url_list.txt', 'url_list_excluded.txt'
@@ -93,18 +86,18 @@ test('2.2 corpus export baseline: exact paths, selected texts, retained sources 
     assert.equal(await files.get('raw-text/1-zeta.txt').text(), 'Good corpus text');
     assert.equal(await files.get('raw-pdf/1-zeta.txt').text(), 'Raw source layout\n');
     assert.equal(await files.get('pages/4-gamma.html').text(), await original('gamma').text());
-    assert.equal(await files.get('url_list.txt').text(), urls[0] + '\n');
-    assert.equal(await files.get('url_list_excluded.txt').text(), urls.slice(1).join('\n') + '\n');
+    assert.equal(await files.get('url_list.txt').text(), urls.slice(0, 3).join('\n') + '\n');
+    assert.equal(await files.get('url_list_excluded.txt').text(), urls.slice(3).join('\n') + '\n');
     assert.equal(await files.get('seeds.txt').text(), 'one\ntwo');
     assert.equal(await files.get('tuples.txt').text(), 'one two');
     const extraction = JSON.parse(await files.get('extraction.json').text()).documents;
-    assert.deepEqual(extraction.map(doc => doc.textFilename), ['corpus/1-zeta.txt', null, null, null]);
+    assert.deepEqual(extraction.map(doc => doc.textFilename), ['corpus/1-zeta.txt', 'corpus/2-alpha.txt', 'corpus/3-beta.txt', null]);
     assert.ok(extraction.every(doc => !Object.hasOwn(doc, 'text') && !Object.hasOwn(doc, 'rawText')));
     const report = await readPortableZIP(files.get('Report.xlsx'));
     assert.match(await report.get('xl/workbook.xml').text(), /name="Corpus metadata".*name="Language detection"/);
     const corpusSheet = await report.get('xl/worksheets/sheet1.xml').text();
     for (const column of ['Text file name', 'Source URL', 'Characters', 'Detected language']) assert.ok(corpusSheet.includes(column));
-    assert.match(corpusSheet, /ref="A1:D2"/);
+    assert.match(corpusSheet, /ref="A1:D4"/);
     assert.match(await report.get('xl/worksheets/sheet2.xml').text(), /ref="A1:AB6"/);
   } finally { delete globalThis.indexedDB; }
 });

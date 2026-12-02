@@ -41,9 +41,9 @@ test('extraction reports unsupported/oversize/failed documents without body-text
   assert.equal(extractDocument(new Uint8Array(EXTRACTION_LIMIT + 1), 'text/html').status, 'failed');
   const options = { parseHTML: () => ({ querySelectorAll: () => [] }), ReadabilityClass: class { parse() { return null; } } };
   const failed = extractDocument(encode('<html>navigation</html>'), 'text/html', options);
-  assert.equal(failed.status, 'failed'); assert.equal(failed.text, ''); assert.equal(failed.included, false);
+  assert.equal(failed.status, 'failed'); assert.equal(failed.text, '');
   const plain = extractDocument(encode('Caffè\n\nSecond paragraph.'), 'text/plain');
-  assert.equal(plain.text, 'Caffè\n\nSecond paragraph.'); assert.equal(plain.included, true);
+  assert.equal(plain.text, 'Caffè\n\nSecond paragraph.');
   assert.match(plain.warnings[0], /Very little/);
 });
 
@@ -52,7 +52,7 @@ test('metadata excludes body text; excluded documents disappear only from corpus
   const docs = [{ url: 'https://example.org', filename: 'pages/0001-example.txt', textFilename: 'corpus/0001-example.txt', extraction: e }];
   assert.equal(corpusFiles(docs).length, 1);
   assert.equal('text' in extractionMetadata(docs)[0], false);
-  e.included = false;
+  e.status = 'failed';
   assert.equal(corpusFiles(docs).length, 0);
   assert.equal(extractionMetadata(docs)[0].textFilename, null);
   assert.equal(extractionMetadata(docs)[0].originalFilename, 'pages/0001-example.txt');
@@ -116,6 +116,6 @@ test('real bundled Defuddle exports a constructor and handles an empty document 
     parseHTML: () => ({ ...empty, getElementsByTagName: () => [] }), sourceURL: 'https://example.org/'
   });
   assert.equal(extracted.status, 'failed');
-  assert.equal(extracted.included, false);
+
   assert.equal(extracted.extractorVersion, '0.19.0');
 });

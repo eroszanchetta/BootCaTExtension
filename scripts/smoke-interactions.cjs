@@ -10,10 +10,9 @@ const markup = `<!doctype html><html><head><link rel="stylesheet" href="/src/sty
 <input id="typing" aria-label="Keep typing"><button id="show-imported-document" hidden>Show document</button>
 <section id="project-section"><details class="workspace-panel"><summary>Project</summary><span id="export-focus-area"><button id="export">Export corpus</button></span></details></section>
 <div style="height:900px"></div>
-<section id="review-section"><details class="workspace-panel"><summary>Review</summary><div id="review-lists">
-<details id="documents-section" open><summary>Corpus documents</summary><table><tbody id="results"><tr id="row-a"><td>A</td></tr><tr id="row-b"><td>B</td></tr></tbody></table></details>
-<details id="attention-section"><summary>Issues</summary><table><tbody id="problem-results"></tbody></table></details>
-</div></details></section><div style="height:900px"></div>
+<section id="review-section"><details class="workspace-panel"><summary>Corpus Builder</summary>
+<ol id="url-items"><li id="row-a"><div class="url-item">A</div></li><li id="row-b"><div class="url-item">B</div></li></ol>
+</details></section><div style="height:900px"></div>
 <dialog id="editor"><form method="dialog"><button id="editor-close">Close</button></form></dialog>
 <dialog id="decision"><form method="dialog"><button value="cancel">Cancel</button><button value="confirm">Continue</button></form></dialog>
 </body></html>`;
@@ -79,7 +78,7 @@ const scenarios = [
     await page.setViewportSize({ width: 390, height: 700 }); await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.evaluate(() => feedback.show({ url: 'a', tone: 'success' }));
     await page.waitForFunction(() => rows.get('a').classList.contains('recovery-success'));
-    assert.equal(await page.locator('#row-a td').evaluate(td => getComputedStyle(td).animationName), 'none');
+    assert.equal(await page.locator('#row-a .url-item').evaluate(td => getComputedStyle(td).animationName), 'none');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'typing');
     await page.evaluate(() => exportReveal.show());
     await page.waitForFunction(() => document.activeElement.id === 'export');

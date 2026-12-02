@@ -27,44 +27,43 @@ test('franc is packaged offline and detects representative prose; short, numeric
   assert.throws(() => validateLanguage(''), /Select a language/); assert.throws(() => validateLanguage('invalid'), /Select a language/);
   assert.equal(validateLanguage('none'), 'none');
 });
-test('common adapter results preserve successful extraction and manual choices without treating scores as probabilities', async () => {
+test('common adapter results preserve successful extraction without treating scores as probabilities', async () => {
   const mismatch = await checkLanguage(extracted(italian), 'eng');
-  assert.equal(mismatch.status, 'ok'); assert.equal(mismatch.included, false); assert.equal(mismatch.languageCheck.outcome, 'mismatch'); assert.equal(mismatch.languageCheck.detector.version, '6.2.0');
+  assert.equal(mismatch.status, 'ok'); assert.equal(mismatch.languageCheck.outcome, 'mismatch'); assert.equal(mismatch.languageCheck.detector.version, '6.2.0');
   assert.equal(hasLanguageWarning(mismatch), true); assert.match(languageMessage(mismatch), /Italian.*English/);
-  const same = await checkLanguage(mismatch, 'ita'); assert.equal(same.included, true); assert.equal(hasLanguageWarning(same), false);
-  const uncertain = await checkLanguage(extracted('Short'), 'eng'); assert.equal(uncertain.languageCheck.outcome, 'uncertain'); assert.equal(uncertain.included, false);
-  const off = await checkLanguage(mismatch, 'none', { detector: { detect() { assert.fail('off must not call detector'); } } }); assert.equal(off.included, true);
-  const manual = { ...mismatch, included: true, languageCheck: { ...mismatch.languageCheck, accepted: true, inclusionBeforeCheck: true } };
-  assert.equal((await checkLanguage(manual, 'eng')).included, true);
-  assert.equal((await checkLanguage({ ...extracted(italian), included: false }, 'ita')).included, false);
+  const same = await checkLanguage(mismatch, 'ita'); assert.equal(hasLanguageWarning(same), false);
+  const uncertain = await checkLanguage(extracted('Short'), 'eng'); assert.equal(uncertain.languageCheck.outcome, 'uncertain');
+  const off = await checkLanguage(mismatch, 'none', { detector: { detect() { assert.fail('off must not call detector'); } } }); assert.equal(off.languageCheck.outcome, 'disabled');
   const failure = await checkLanguage(extracted(english), 'eng', { detector: { id: 'other', version: '1', detect() { throw new Error('Unavailable'); } } });
-  assert.equal(failure.status, 'ok'); assert.equal(failure.languageCheck.outcome, 'uncertain'); assert.equal(failure.included, false);
+  assert.equal(failure.status, 'ok'); assert.equal(failure.languageCheck.outcome, 'uncertain');
 });
-test('language warnings persist, allow preview and manual override, and recheck without redownloading or replacing blobs', async () => {
+test('language warnings persist, allow preview and export, and recheck without redownloading or replacing blobs', async () => {
   globalThis.indexedDB = new IDBFactory();
   const app = await workspace('language', { language: 'ita', extractor: async () => ({ ...extracted(english), rawText: 'Baseline text' }) });
   await app.input('urls', 'https://example.org/article'); await app.click('start');
-  const entry = app.state().entries[0]; assert.equal(entry.doc.extraction.status, 'ok'); assert.equal(entry.doc.extraction.included, false);
-  assert.equal(app.get('problem-results').children.length, 1); assert.equal(app.get('results').children.length, 0);
-  const row = app.get('problem-results').children[0]; assert.equal(row.children[0].children[0].disabled, true);
-  await row.children[2].children.find(node => node.className === 'secondary preview-button').handlers.click(); assert.equal(app.get('preview-text').value, english);
-  const original = await storage.readOriginal('language', entry.doc.filename);
-  await row.children[2].children.find(node => node.className === 'secondary accept-language').handlers.click();
-  assert.equal(app.get('problem-results').children.length, 0); assert.equal(app.get('results').children.length, 1);
-  let saved = (await storage.loadWorkspace('language')).entries[0]; assert.equal(saved.doc.extraction.languageCheck.accepted, true); assert.equal(saved.doc.extraction.included, true);
-  await app.click('recheck-language'); assert.equal(app.fetched.length, 1); assert.equal(app.get('results').children.length, 1);
-  assert.equal(await (await storage.readRawText('language', entry.url)).text(), 'Baseline text');
-  assert.deepEqual(await (await storage.readOriginal('language', entry.doc.filename)).arrayBuffer(), await original.arrayBuffer());
-  await app.click('export'); const zip = await app.archive().text(); assert.ok(zip.includes('languageCheck')); assert.ok(zip.includes('accepted')); assert.ok(zip.includes(english));
-  const reopened = await workspace('language', { language: 'ita' }); assert.equal(reopened.get('results').children.length, 1);
-  const checkbox = reopened.get('results').children[0].children[0].children[0]; checkbox.checked = false; await checkbox.handlers.change();
-  reopened.get('project-language').value = 'none'; await reopened.get('project-language').handlers.change(); await reopened.click('recheck-language');
-  saved = (await storage.loadWorkspace('language')).entries[0]; assert.equal(saved.doc.extraction.included, false); assert.equal(saved.doc.extraction.languageCheck.outcome, 'disabled');
+  const entry = app.state().entries[0];
+  assert.equal(entry.doc.extraction.status, 'ok');
+  assert.equal(app.itemStatus(app.itemRow()), 'review');
+  await app.openItem();
+  assert.equal(app.get('preview-text').value, english);
+  assert.match(app.get('preview-meta').textContent, /Detected English/);
+  await app.click('text-review-close');
+  await app.click('recheck-language');
+  assert.equal(app.fetched.length, 1);
+  assert.equal(await (await storage.readText('language', entry.url)).text(), english);
+  await app.click('export');
+  assert.ok((await app.archive().text()).includes(english));
+  const reopened = await workspace('language', { language: 'none' });
+  assert.equal(reopened.itemStatus(reopened.itemRow()), 'review');
+  await reopened.click('recheck-language');
+  assert.equal(reopened.itemStatus(reopened.itemRow()), 'ready');
+  assert.equal((await storage.loadWorkspace('language')).entries[0].doc.extraction.languageCheck.outcome, 'disabled');
+
 });
 test('tab captures use the same language check while extraction failures stay extraction failures', async () => {
   globalThis.indexedDB = new IDBFactory();
   const app = await workspace('capture-language', { language: 'ita' });
   await savePage({ id: 'capture', url: 'https://example.org/captured', html: '<p>Snapshot</p>' }); await app.notify({ captureRevision: { newValue: 'new' } });
-  assert.equal(app.state().entries[0].doc.extraction.languageCheck.outcome, 'uncertain'); assert.equal(app.get('problem-results').children.length, 1);
+  assert.equal(app.state().entries[0].doc.extraction.languageCheck.outcome, 'uncertain'); assert.equal(app.itemStatus(app.itemRow()), 'review');
   const failure = { ...extracted(''), status: 'failed', included: false }; assert.deepEqual(await checkLanguage(failure, 'eng'), failure);
 });

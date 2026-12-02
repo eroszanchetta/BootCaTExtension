@@ -11,19 +11,16 @@ test('the public workspace snapshot is detached from controller and stored docum
     await app.input('urls', 'https://example.org/one');
     await app.click('start');
     const snapshot = app.state();
-    snapshot.entries[0].doc.extraction.included = false;
+    snapshot.entries[0].doc.extraction.status = 'failed';
     snapshot.entries.splice(0);
     snapshot.state.draft.urls = '';
     snapshot.ready = false;
     const next = app.state();
     assert.equal(next.ready, true);
     assert.equal(next.entries.length, 1);
-    assert.equal(next.entries[0].doc.extraction.included, true);
+    assert.equal(next.entries[0].doc.extraction.status, 'ok');
     assert.equal(next.state.draft.urls, 'https://example.org/one');
-    assert.equal(
-      (await storage.loadWorkspace('snapshot')).entries[0].doc.extraction.included,
-      true,
-    );
+    assert.equal((await storage.loadWorkspace('snapshot')).entries[0].doc.extraction.status, 'ok');
   } finally {
     delete globalThis.indexedDB;
   }

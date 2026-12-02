@@ -8,7 +8,7 @@ import { transaction } from '../src/storage-db.js';
 import { checkEditedText } from '../src/text-review.js';
 import { checkLanguage } from '../src/language-detection.js';
 
-const preview = async app => app.get('results').children[0].children[2].children[1].handlers.click();
+const preview = async app => app.openItem();
 const edit = async (app, value) => { await app.click('text-review-edit'); await app.input('preview-text', value); };
 
 test('Cancel restores the current edit baseline and exits editing without saving', async () => {
@@ -142,14 +142,15 @@ test('legacy baselines backfill on first edit and optimistic revision checks pre
   } finally { delete globalThis.indexedDB; }
 });
 
-test('editing rechecks language, clears acceptance of the previous text, and preserves deliberate exclusion', async () => {
+test('editing rechecks language for the new text', async () => {
   const english = 'Renewable energy requires careful planning and reliable electricity networks. Technical terminology describes generation capacity, storage systems and distribution. Translators need clear examples of these expressions in context. '.repeat(5);
   let original = await checkLanguage(extracted(english), 'eng');
   original.languageCheck = { ...original.languageCheck, accepted: true, acceptedAt: 'old' };
   const edited = await checkEditedText(original, english, 'ita');
-  assert.ok(['mismatch', 'uncertain'].includes(edited.languageCheck.outcome)); assert.equal(edited.languageCheck.target, 'ita'); assert.equal(edited.languageCheck.accepted, false); assert.equal(edited.languageCheck.acceptedAt, undefined); assert.equal(edited.included, false);
-  original.included = false; original.languageCheck.inclusionBeforeCheck = false;
-  assert.equal((await checkEditedText(original, english, 'eng')).included, false);
+  assert.ok(['mismatch', 'uncertain'].includes(edited.languageCheck.outcome));
+  assert.equal(edited.languageCheck.target, 'ita');
+  assert.equal(edited.languageCheck.accepted, undefined);
+  assert.equal(edited.languageCheck.acceptedAt, undefined);
 });
 
 
@@ -162,7 +163,7 @@ test('Details recovers failed extraction text while preserving original bytes, b
     await app.input('urls',url); await app.click('start');
     await transaction(['documents'],'readwrite',tx=>{const store=tx.objectStore('documents'),request=store.get(url); request.onsuccess=()=>{request.result.record.processingIncomplete=true;store.put(request.result);};});
     const before=(await storage.loadWorkspace('manual-recovery')).entries[0];
-    await app.get('problem-results').children[0].children[2].children[1].handlers.click();
+    await app.openItem();
     assert.equal(app.get('text-review-edit').disabled,false);
     assert.match(app.get('text-review-status').textContent,/Choose Edit to paste/);
     await edit(app,'   '); await app.click('text-review-save');
@@ -172,7 +173,7 @@ test('Details recovers failed extraction text while preserving original bytes, b
     const manual='Copied café 中文 🐱 text.\nSecond paragraph.';
     await edit(app,manual); await app.click('text-review-save');
     let entry=(await storage.loadWorkspace('manual-recovery')).entries[0];
-    assert.equal(entry.doc.extraction.status,'ok'); assert.equal(entry.doc.extraction.included,true);
+    assert.equal(entry.doc.extraction.status,'ok');
     assert.equal(entry.doc.extraction.characters,Array.from(manual).length); assert.equal(entry.doc.extraction.textSource,'manual');
     assert.equal(entry.doc.extraction.recovery.previousExtraction.status,'failed');
     assert.deepEqual(entry.doc.extraction.recovery.previousExtraction.warnings,failure.warnings);
@@ -181,7 +182,7 @@ test('Details recovers failed extraction text while preserving original bytes, b
     assert.equal(await (await storage.readOriginal('manual-recovery',entry.doc.filename)).text(),'source');
     assert.equal(await (await storage.readOriginalText('manual-recovery',url)).text(),'');
     assert.equal(await (await storage.readRawText('manual-recovery',url)).text(),'Partial raw PDF stream');
-    assert.equal(app.get('problem-results').children.length,0); assert.equal(app.get('results').children.length,1);
+    assert.deepEqual(app.itemRows().map(app.itemStatus), ['ready']);
     assert.equal(app.get('text-review-status').textContent,'Text recovered');
     assert.equal(feedback.at(-1).tone,'success');
     await app.click('text-review-close'); await app.click('start'); assert.equal(app.fetched.length,1);
@@ -204,10 +205,10 @@ test('manual recovery checks language, clears failed-text decisions, and enforce
   const english='Renewable energy requires careful planning and reliable electricity networks. Technical terminology describes generation capacity, storage systems and distribution. Translators need clear examples of these expressions in context. '.repeat(5);
   const failure={status:'failed',included:false,characters:0,warnings:['Readability did not find main content'],languageCheck:{accepted:true,inclusionBeforeCheck:false}};
   const match=await checkEditedText(failure,english,'eng');
-  assert.equal(match.status,'ok'); assert.equal(match.languageCheck.inclusionBeforeCheck,true); assert.equal(match.languageCheck.accepted,false);
-  assert.equal(match.included,match.languageCheck.outcome==='match');
-  assert.equal((await checkEditedText(failure,english,'none')).included,true);
+  assert.equal(match.status,'ok');
+  assert.equal(match.languageCheck.accepted, undefined);
+  assert.equal((await checkEditedText(failure,english,'none')).languageCheck.outcome, 'disabled');
   const mismatch=await checkEditedText(failure,english,'ita');
-  assert.equal(mismatch.status,'ok'); assert.equal(mismatch.included,false); assert.ok(['mismatch','uncertain'].includes(mismatch.languageCheck.outcome));
+  assert.equal(mismatch.status,'ok'); assert.ok(['mismatch','uncertain'].includes(mismatch.languageCheck.outcome));
   await assert.rejects(checkEditedText(failure,english,'none',{editCharacters:5}),/character limit/);
 });

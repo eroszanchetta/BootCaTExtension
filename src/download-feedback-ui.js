@@ -58,23 +58,23 @@ export function initDownloadFeedbackUI({
     pause.disabled = current?.phase === 'stopping' || !view?.canPause(current?.runId);
     pause.setAttribute(
       'aria-label',
-      current?.phase === 'stopping' ? 'Pausing downloads' : 'Pause downloads',
+      current?.phase === 'stopping' ? 'Pausing build' : 'Pause build',
     );
     pause.title = pause.getAttribute('aria-label');
     resume.hidden = !paused || !view?.canResume;
     resume.disabled = resume.hidden || checkingResume;
     el('download-feedback-content').hidden = running;
     summary.textContent = current ? downloadSummary(current) : '';
-    if (paused) summary.textContent = 'Downloads paused.';
+    if (paused) summary.textContent = 'Build paused.';
     if (current?.state === 'finished' && current.remainingIssues > 0) {
       const { remainingIssues } = current;
       summary.textContent = `Finished with issues. ${remainingIssues} issue${remainingIssues === 1 ? '' : 's'} remaining.`;
     }
     const corpus = current?.state === 'finished' ? getCorpusState() : null;
-    const exportReady = !!corpus?.included && (corpus.exportReady ?? true) && !corpus.exportSaved;
+    const exportReady = !!corpus?.available && (corpus.exportReady ?? true) && !corpus.exportSaved;
     if (corpus && look.tone === 'finished') {
-      summary.textContent = !corpus.included
-        ? 'No documents included.'
+      summary.textContent = !corpus.available
+        ? 'No text available to export.'
         : corpus.exportSaved
           ? 'Your corpus download has started.'
           : exportReady
@@ -82,9 +82,9 @@ export function initDownloadFeedbackUI({
             : summary.textContent;
     }
     const clean = look.tone === 'finished' && !!corpus;
-    link.textContent = clean && exportReady ? 'Go to export' : 'View downloads';
+    link.textContent = clean && exportReady ? 'Go to export' : 'View Corpus Builder';
     link.href = clean && exportReady ? '#project-section' : '#review-section';
-    link.hidden = running || (clean && (!corpus.included || corpus.exportSaved));
+    link.hidden = running || (clean && (!corpus.available || corpus.exportSaved));
     exportLink.hidden = !exportReady || clean;
     dismiss.hidden = !current || running;
     receipt.hidden = !current || current.state === 'running';

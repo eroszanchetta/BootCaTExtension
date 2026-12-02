@@ -34,22 +34,22 @@ function fixture(overrides = {}) {
 test('export view snapshots metadata and paths while keeping file bodies lazy and format-neutral', async () => {
   const f = fixture();
   assert.deepEqual(f.calls, []);
-  assert.deepEqual(f.view.includedDocuments.map(doc => doc.url), ['https://example.test/z']);
-  assert.equal(f.view.includedDocuments[0].text.name, 'corpus/2-2.txt');
-  f.workspace.entries[0].doc.extraction.included = false; f.project.name = 'Changed';
+  assert.deepEqual(f.view.documents.filter(doc => doc.text).map(doc => doc.url), ['https://example.test/z', 'https://example.test/a']);
+  assert.equal(f.view.documents.filter(doc => doc.text)[0].text.name, 'corpus/2-2.txt');
+  f.workspace.entries[0].doc.extraction.status = 'failed'; f.project.name = 'Changed';
   assert.equal(f.view.project.name, 'Corpus: fiore/中文?');
-  assert.equal(f.view.entries[0].doc.extraction.included, true);
+  assert.equal(f.view.entries[0].doc.extraction.status, 'ok');
   const original = f.view.documents[0].originals[0];
   assert.equal(original.name, 'pages/2-2.html');
   assert.equal(await original.read(), f.originals.get('pages/captured/2.html'), 'reuse the native Blob, without copying its body');
   assert.deepEqual(f.calls, [['original', 'pages/captured/2.html']]);
 });
 
-test('a consumer can read only selected corpus texts without knowing storage keys or ZIP layout rules', async () => {
+test('a consumer can read all usable corpus texts without knowing storage keys or ZIP layout rules', async () => {
   const f = fixture(), selected = [];
-  for (const doc of f.view.includedDocuments) selected.push({ url: doc.url, text: await (await doc.text.read()).text() });
-  assert.deepEqual(selected, [{ url: 'https://example.test/z', text: 'Caffè 中文 😀' }]);
-  assert.deepEqual(f.calls, [['text', 'https://example.test/z']]);
+  for (const doc of f.view.documents.filter(doc => doc.text)) selected.push({ url: doc.url, text: await (await doc.text.read()).text() });
+  assert.deepEqual(selected, [{ url: 'https://example.test/z', text: 'Caffè 中文 😀' }, { url: 'https://example.test/a', text: 'Caffè 中文 😀' }]);
+  assert.deepEqual(f.calls, [['text', 'https://example.test/z'], ['text', 'https://example.test/a']]);
 });
 
 test('ZIP exporter retains collision-safe paths, originals, text newlines, provenance and report data', async () => {
@@ -57,20 +57,20 @@ test('ZIP exporter retains collision-safe paths, originals, text newlines, prove
   assert.deepEqual([...files.keys()], [
     'Report.xlsx', 'url_list.txt', 'url_list_excluded.txt', 'seeds.txt', 'tuples.txt',
     'pages/2-2.html', 'corpus/2-2.txt', 'raw-text/2-2.txt', 'raw-pdf/2.txt',
-    'pages/2.html', 'raw-text/2.txt', 'pages/fail.bin', 'pages/previous.html',
+    'pages/2.html', 'corpus/2.txt', 'raw-text/2.txt', 'pages/fail.bin', 'pages/previous.html',
     'project.json', 'results.json', 'extraction.json', 'searches.json'
   ]);
   assert.deepEqual(new Uint8Array(await files.get('pages/2-2.html').arrayBuffer()), new Uint8Array(await f.originals.get('pages/captured/2.html').arrayBuffer()));
   assert.equal(await files.get('corpus/2-2.txt').text(), 'Caffè 中文 😀\n');
   assert.equal(await files.get('raw-text/2-2.txt').text(), 'Original extraction');
   assert.equal(await files.get('raw-pdf/2.txt').text(), 'Raw\nPDF\n');
-  assert.equal(await files.get('url_list.txt').text(), 'https://example.test/z\n');
-  assert.equal(await files.get('url_list_excluded.txt').text(), 'https://example.test/a\nhttps://example.test/fail\nhttps://example.test/error\nhttps://example.test/pending\n');
+  assert.equal(await files.get('url_list.txt').text(), 'https://example.test/z\nhttps://example.test/a\n');
+  assert.equal(await files.get('url_list_excluded.txt').text(), 'https://example.test/fail\nhttps://example.test/error\nhttps://example.test/pending\n');
   assert.equal(await files.get('seeds.txt').text(), 'fiore\n花');
   const results = JSON.parse(await files.get('results.json').text());
   assert.equal(results.exportedAt, exportedAt); assert.equal(results.results[0].filename, 'pages/2-2.html');
   assert.equal(results.results[3].previousAttempt.filename, 'pages/previous.html');
-  assert.equal(f.calls.some(([method, url]) => method === 'text' && url === 'https://example.test/a'), false);
+  assert.equal(f.calls.some(([method, url]) => method === 'text' && url === 'https://example.test/a'), true);
   const baselineReport = await makeMetadataWorkbook(f.workspace.entries, { timestamp: new Date(exportedAt) });
   assert.deepEqual(await files.get('Report.xlsx').arrayBuffer(), await baselineReport.arrayBuffer());
 });
@@ -89,7 +89,7 @@ test('legacy capture paths are projected once, including nested captured directo
   entry.doc.filename = entry.fileNames[0]; entry.doc.textFilename = 'corpus/captured/captured/a.txt';
   const view = prepareCorpusExportView({ workspace: f.workspace, project: f.project, collections: [], version: '2.2.0', exportedAt }, f.readers);
   assert.equal(view.documents[0].text.name, 'corpus/captured/a.txt');
-  assert.equal(view.report.corpusRows[0].filename, 'captured/a.txt');
+  assert.equal(view.report.corpusRows[1].filename, 'captured/a.txt');
   const report = await readPortableZIP(await makeReportWorkbook(view.report));
   assert.match(await report.get('xl/worksheets/sheet1.xml').text(), /captured\/a\.txt/);
 });

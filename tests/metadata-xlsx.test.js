@@ -10,7 +10,7 @@ const entry = (name, check, extra = {}) => ({ url: 'https://example.org/caffè?q
   doc: { filename: `pages/${name}.html`, textFilename: `corpus/${name}.txt`,
     extraction: { status: 'ok', included: true, characters: 1234, languageCheck: check, ...extra } } });
 
-test('metadata contains only included texts, using detected rather than project or manually accepted language', () => {
+test('metadata contains all usable texts, using detected rather than project or manually accepted language', () => {
   const rows = corpusMetadataRows([
     entry('captured/caffè-中文-😀', { outcome: 'match', detected: 'ita' }),
     entry('accepted', { outcome: 'mismatch', detected: 'eng', target: 'ita', accepted: true }),
@@ -18,8 +18,8 @@ test('metadata contains only included texts, using detected rather than project 
     entry('disabled', { outcome: 'disabled', detected: 'ita' }), entry('legacy'),
     entry('unchecked', undefined, { included: false }), entry('failed', undefined, { status: 'failed' })
   ]);
-  assert.deepEqual(rows.map(row => row.filename), ['accepted.txt', 'caffè-中文-😀.txt', 'disabled.txt', 'legacy.txt', 'uncertain.txt']);
-  assert.deepEqual(rows.map(row => row.language), ['English', 'Italian', 'Not checked', 'Not checked', 'Uncertain']);
+  assert.deepEqual(rows.map(row => row.filename), ['accepted.txt', 'caffè-中文-😀.txt', 'disabled.txt', 'legacy.txt', 'uncertain.txt', 'unchecked.txt']);
+  assert.deepEqual(rows.map(row => row.language), ['English', 'Italian', 'Not checked', 'Not checked', 'Uncertain', 'Not checked']);
   assert.equal(rows[0].characters, 1234);
 });
 
@@ -30,7 +30,7 @@ test('language worksheet includes excluded documents and per-sample native/franc
   const excluded = entry('excluded',check,{included:false});
   const fallback = entry('fallback',{...check,detector:{id:'franc',version:'6.2.0'},fallbackReason:'Native API unavailable.',samples:[{start:0,letters:300,detected:'eng',uncertain:false,candidates:[['eng',1],['fra',0.8]],relativeGap:0.12345}]});
   const rows = languageReportRows([excluded,fallback]);
-  assert.equal(rows.length,2); assert.equal(rows[0][2],'No'); assert.equal(rows[0][6],'native'); assert.equal(rows[1][14],'Native API unavailable.');
+  assert.equal(rows.length,2); assert.equal(rows[0][2],'Yes'); assert.equal(rows[0][6],'native'); assert.equal(rows[1][13],'Native API unavailable.');
   const workbook = await makeMetadataWorkbook([excluded,fallback]);
   execFileSync('python3',['-c',`
 import io,sys,zipfile,xml.etree.ElementTree as E,json
@@ -40,7 +40,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  names=[s.attrib['name'] for s in E.fromstring(z.read('xl/workbook.xml')).find('m:sheets',n)]
  assert names==['Corpus metadata','Language detection']
  main=E.fromstring(z.read('xl/worksheets/sheet1.xml'))
- assert len(main.findall('m:sheetData/m:row',n))==2
+ assert len(main.findall('m:sheetData/m:row',n))==3
  sheet=E.fromstring(z.read('xl/worksheets/sheet2.xml'))
  assert sheet.find('m:dimension',n).attrib['ref']=='A1:AB3'
  assert sheet.find('m:autoFilter',n).attrib['ref']=='A1:AB3'
@@ -48,10 +48,10 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  assert not sheet.findall('.//m:f',n)
  rows=sheet.findall('m:sheetData/m:row',n)
  values=[[c.find('m:is/m:t',n).text if c.attrib.get('t')=='inlineStr' else float(c.find('m:v',n).text) for c in row] for row in rows]
- assert values[1][2]=='No' and values[1][6]=='native'
- assert values[1][15]=='=Not a formula'
- assert json.loads(values[1][25])[0]['percentage']==90
- assert values[2][27]==0.12345
+ assert values[1][2]=='Yes' and values[1][6]=='native'
+ assert values[1][14]=='=Not a formula'
+ assert json.loads(values[1][24])[0]['percentage']==90
+ assert values[2][26]==0.12345
  assert rows[2][-1].attrib['s']=='0'
 `],{input:Buffer.from(await workbook.arrayBuffer())});
 });
@@ -122,9 +122,9 @@ test('included and excluded URL lists partition project inputs and manual pages,
   const input = [entries[1].url, entries[2].url, entries[3].url, 'https://failed-download.test/', 'https://pending.test/', entries[2].url, 'not a URL'].join('\n');
   const included = corpusURLList(entries).trimEnd().split('\n');
   assert.deepEqual(included, corpusMetadataRows(entries).map(row => row.url));
-  assert.deepEqual(included, [entries[1].url, entries[0].url]);
-  assert.deepEqual(excludedURLList(entries, input).trimEnd().split('\n'), [entries[2].url, entries[3].url, 'https://failed-download.test/', 'https://pending.test/']);
-  entries[0].doc.extraction.included = false;
+  assert.deepEqual(included, [entries[1].url, entries[2].url, entries[0].url]);
+  assert.deepEqual(excludedURLList(entries, input).trimEnd().split('\n'), [entries[3].url, 'https://failed-download.test/', 'https://pending.test/']);
+  entries[0].doc.extraction.status = 'failed';
   assert.ok(excludedURLList(entries, input).includes(entries[0].url), 'excluded manual pages need not appear in the input textarea');
   assert.equal(corpusURLList([]), ''); assert.equal(excludedURLList([], ''), '');
 });

@@ -11,11 +11,11 @@ and UI effects. The interfaces below are code organization, not new product opti
 | --- | --- | --- |
 | app.js / workspace-services.js | Browser entry and real service wiring | Browser-dependent service imports live here, separate from the testable workspace factory |
 | workspace-controller.js | One session per workspace: readiness/reset, current project, loaded metadata, draft-write chain, work counters, locks, polling and component handles | Owns the shared session and maps. Storage is authoritative. Metadata revisions reject stale refreshes; pending draft writes gate navigation/export. Reset aborts controllers and removes UI effects before reload |
-| document-renderer.js | Build rows, apply stable URL-list positions, warnings, hand indicators, control state and action wiring | Receives session, row/control maps and callbacks. Inclusion, acceptance, deletion and imports run through the supplied documentWork coordinator; no independent lock policy |
+| url-list-ui.js / corpus-items.js | Render and filter the Corpus Builder list from ordered items | URL and status filters share the same item status used in details |
 | download-controller.js | Batch ownership, per-URL network/parse/save loop, progress receipt and completion | Shared-access batch lock, exclusive per-document locks; re-read deletion version and latest document before each URL. Never overwrite a document recovered/edited before its turn. Download timeouts and extraction cancellation retain existing behavior |
 | recovery-controller.js | Picker/drop validation, capture draining, storing recovered originals/text | Same documentWork and extraction queue as downloads. Manual extraction goes ahead of the next batch extraction; no interruption of active extraction. Dirty text defers matching captures; successful capture removal remains idempotent |
 | corpus-export-ui.js | Export action, saved receipt and object URL lifetime | Exclusive work, draft flush, pending capture gate; prepared export view and project-bound lazy storage readers. Portable project saving remains separate |
-| project-work.js / project-store.js | Cross-window locks, heavy extraction queue, transactional persistence and inclusion rules | Lock names and acquisition order are unchanged. Storage validates project identity and document revision; presentation never mutates a snapshot to save a decision |
+| project-work.js / project-store.js | Cross-window locks, heavy extraction queue, transactional persistence | Lock names and acquisition order are unchanged. Storage validates project identity and document revision; the UI updates items through the store |
 
 `initWorkspace` accepts DOM/window, navigator, URL, clock and service boundaries.
 It returns `ready` and a detached `snapshot()` of the read model/activity. The
@@ -81,9 +81,9 @@ controller with injected external boundaries.
 
 1. Download a mixed list with a failed URL. While another URL is downloading,
    preview/edit a completed text and recover the failure through file import/drop.
-   Confirm completion, stable order, highlights and inclusion choices.
+   Confirm completion, stable order, highlights and item removal.
 2. Stop/resume downloads, then change a filter or language setting and recheck.
-   Confirm unresolved issues remain visible and manual decisions survive reopening.
+   Confirm unresolved issues remain visible and edited text survives reopening.
 3. Export the corpus and save/reopen the .bootcat project. Check selected texts,
    originals and Report.xlsx; then switch projects and confirm no stale feedback.
 

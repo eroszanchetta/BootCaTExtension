@@ -69,10 +69,10 @@ test('only the current fully successful collection jumps to URLs, once; partial,
     navigationCurrent = !scenario.superseded;
     reply = { ok: true, count: scenario.count, batch: scenario.batch };
     changed({ [SEARCH_TABS_KEY]: {} }, 'session'); await new Promise(resolve => setImmediate(resolve));
-    assert.equal(jumps.length, scenario.jumps * 2);
-    if (scenario.jumps) assert.deepEqual(jumps, [['review-section', false], ['urls-section', true]]);
+    assert.equal(jumps.length, scenario.jumps);
+    if (scenario.jumps) assert.deepEqual(jumps, [['review-section', true]]);
     changed({ [SEARCH_TABS_KEY]: {} }, 'session'); await new Promise(resolve => setImmediate(resolve));
-    assert.equal(jumps.length, scenario.jumps * 2, 'refresh must not repeat a jump');
+    assert.equal(jumps.length, scenario.jumps, 'refresh must not repeat a jump');
   }
 });
 

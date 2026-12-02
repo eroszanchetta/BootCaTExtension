@@ -77,6 +77,10 @@ test('old and new manual captures join the list once and stay associated after r
     await store.replaceProjectURLs(project, expected, [b, a].join('\n'));
     const saved = await store.loadWorkspace(project);
     assert.deepEqual(planDownloads([b, a], saved.entries).pending, []);
+    assert.deepEqual(
+      saved.items.map((item) => item.url),
+      [b, a],
+    );
     assert.equal(saved.entries.find((entry) => entry.url === a).doc.filename, 'pages/one.html');
   } finally {
     delete globalThis.indexedDB;

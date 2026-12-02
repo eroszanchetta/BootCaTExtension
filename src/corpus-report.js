@@ -2,7 +2,7 @@ import { parseURLs } from './core.js';
 import { createExportLayout } from './export-layout.js';
 import { languageName } from './language-detection.js';
 import { languageReportRows } from './language-report.js';
-import { isIncludedDocument } from './corpus-selection.js';
+import { hasUsableText } from './corpus-selection.js';
 
 const fileOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'variant' });
 function detectedLanguage(check) {
@@ -11,7 +11,7 @@ function detectedLanguage(check) {
   return languageName(check.detected);
 }
 function metadataRows(projectedEntries) {
-  return projectedEntries.filter(entry => isIncludedDocument(entry.doc))
+  return projectedEntries.filter(entry => hasUsableText(entry.doc))
     .map(({ doc, url }) => ({ filename: doc.textFilename.replace(/^corpus\//, ''), url,
       characters: Number.isSafeInteger(doc.extraction.characters) && doc.extraction.characters >= 0 ? doc.extraction.characters : null,
       language: detectedLanguage(doc.extraction.languageCheck) }))

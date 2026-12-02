@@ -3,8 +3,10 @@ import { makeStoredZIP } from './zip-blob.js';
 import { readPortableZIP, safeArchivePath } from './portable-zip.js';
 import { validateLanguage } from './language-detection.js';
 import { normalizeSearchFilters } from './search-filters.js';
+import { parseURLs } from './core.js';
+import { cleanLegacyItem, migrateCorpusItems } from './corpus-items.js';
 import { STORES } from './storage-db.js';
-export const PROJECT_FORMAT = 'BootCaTProject', PROJECT_VERSION = 1;
+export const PROJECT_FORMAT = 'BootCaTProject', PROJECT_VERSION = 2;
 const fail = message => { throw new Error(`Cannot open project: ${message}`); };
 const object = value => value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Blob);
 const string = value => typeof value === 'string';
@@ -22,7 +24,7 @@ function inspect(value, depth = 0) {
     inspect(item, depth + 1);
   }
 }
-export function validateProjectSnapshot(snapshot) {
+export function validateProjectSnapshot(snapshot, version = PROJECT_VERSION) {
   inspect(snapshot);
   if (!object(snapshot) || !object(snapshot.project) || !object(snapshot.stores)) fail('missing project metadata.');
   const p = snapshot.project;
@@ -66,7 +68,17 @@ export function validateProjectSnapshot(snapshot) {
     if (!object(entry.record) || entry.record.url !== entry.url || !string(entry.record.outcome) || !Array.isArray(entry.fileNames) || !entry.fileNames.every(name => files.has(name)) || !integer(entry.originalBytes)) fail('invalid document record.');
     if (entry.doc !== null) {
       const d = entry.doc, e = d?.extraction;
-      if (!object(d) || d.url !== entry.url || !files.has(d.filename) || !safeArchivePath(d.textFilename) || !texts.has(entry.url) || !object(e) || !string(e.status) || !integer(e.characters) || typeof e.included !== 'boolean' || !Array.isArray(e.warnings) || !e.warnings.every(string)) fail('incomplete document or text.');
+      if (!object(d) || d.url !== entry.url || !files.has(d.filename) || !safeArchivePath(d.textFilename) || !texts.has(entry.url) || !object(e) || !string(e.status) || !integer(e.characters) || !Array.isArray(e.warnings) || !e.warnings.every(string)) fail('incomplete document or text.');
+    }
+  }
+  if (version === PROJECT_VERSION) {
+    const documents = new Map(snapshot.stores.documents.map(item => [item.url, item]));
+    if (!order || order.urls.length !== documents.size || order.urls.some(url => !documents.has(url)))
+      fail('invalid corpus item order.');
+    if (parseURLs(draft.urls).urls.some(url => !documents.has(url))) fail('missing corpus item for a listed URL.');
+    for (const item of documents.values()) {
+      if (item.record.outcome === 'pending' && (item.doc !== null || item.fileNames.length || item.originalBytes))
+        fail('invalid pending corpus item.');
     }
   }
   for (const page of snapshot.stores.pages) {
@@ -76,6 +88,7 @@ export function validateProjectSnapshot(snapshot) {
 }
 export async function makeProjectArchive(snapshot, { appVersion = '', forceZIP64 = false } = {}) {
   validateProjectSnapshot(snapshot);
+  snapshot = { ...snapshot, stores: { ...snapshot.stores, documents: snapshot.stores.documents.map(cleanLegacyItem) } };
   const files = []; let next = 0;
   function encode(value, path = '', preferred) {
     const html = typeof value === 'string' && /\/stores\/pages\/\d+\/html$/.test(path);
@@ -100,7 +113,7 @@ export async function openProjectArchive(blob) {
   if (!manifest || manifest.size > 64 * 1024 * 1024) fail('missing or oversized project manifest.');
   let data; try { data = JSON.parse(await manifest.text()); } catch { fail('invalid project manifest.'); }
   if (data?.format !== PROJECT_FORMAT) fail('this is not a BootCaT project file.');
-  if (data.version !== PROJECT_VERSION) fail('this project format needs a different version of BootCaT.');
+  if (data.version !== 1 && data.version !== PROJECT_VERSION) fail('this project format needs a different version of BootCaT.');
   const used = new Set(['project.json']);
   async function decode(value, depth = 0) {
     if (depth > 40) fail('metadata is nested too deeply.');
@@ -117,11 +130,20 @@ export async function openProjectArchive(blob) {
     return value;
   }
   const snapshot = await decode(data.snapshot); if (used.size !== files.size) fail('unexpected project archive entries.');
+  validateProjectSnapshot(snapshot, data.version);
+  if (data.version === 1) {
+    const { meta, documents, texts } = snapshot.stores;
+    const migrated = migrateCorpusItems(meta, documents, texts.map(text => text.url));
+    snapshot.stores.meta = migrated.meta;
+    snapshot.stores.documents = migrated.documents;
+    snapshot.stores.texts = texts.map(text => ({ ...text, url: migrated.renamed.get(text.url) || text.url }));
+  }
+  snapshot.stores.documents = snapshot.stores.documents.map(cleanLegacyItem);
   return validateProjectSnapshot(snapshot);
 }
 export function restoredProjectSnapshot(snapshot) {
   validateProjectSnapshot(snapshot);
   const project = { ...snapshot.project, id: crypto.randomUUID(), language: snapshot.project.language || 'none', nameConfirmed: true };
-  const stores = { ...snapshot.stores, meta: snapshot.stores.meta.filter(r => r.key !== 'corpusExport').map(r => r.key === 'active' ? { key: 'active', projectId: project.id, project } : r.key === 'batch' ? { ...r, state: r.state === 'running' ? 'stopped' : r.state, lastStatus: 'Project opened. Saved documents are ready; unfinished downloads can be resumed.' } : r) };
+  const stores = { ...snapshot.stores, documents: snapshot.stores.documents.map(cleanLegacyItem), meta: snapshot.stores.meta.filter(r => r.key !== 'corpusExport').map(r => r.key === 'active' ? { key: 'active', projectId: project.id, project } : r.key === 'batch' ? { ...r, state: r.state === 'running' ? 'stopped' : r.state, lastStatus: 'Project opened. Saved documents are ready; unfinished downloads can be resumed.' } : r) };
   return { project, stores };
 }

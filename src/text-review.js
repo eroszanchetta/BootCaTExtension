@@ -1,5 +1,7 @@
+import { formatByMIME } from './document-formats.js';
+import { corpusItemStatus, corpusStatuses } from './corpus-items.js';
+import { bindImportFileDrop } from './import-file-drop.js';
 import { recoveredTextOutcome } from './operation-feedback.js';
-import { languageCheckForEditedText } from './document-criteria/language.js';
 import { documentReviewMessages } from './document-assessment.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import * as storage from './project-store.js';
@@ -8,41 +10,58 @@ import { fileWarnings } from './pdf-recovery.js';
 
 export const EDIT_TEXT_LIMIT = DEFAULT_SETTINGS.editCharacters;
 export async function checkEditedText(extraction, text, language, settings = DEFAULT_SETTINGS, strategy = 'franc') {
-  if (!text.trim()) throw new Error('Enter some text before saving. To omit a document, uncheck Include in the download list.');
+  if (!text.trim()) throw new Error('Enter some text before saving.');
   if (text.length > settings.editCharacters) throw new Error(`Edited text exceeds the ${settings.editCharacters.toLocaleString()} character limit. Your changes have not been saved.`);
   let characters = 0; for (const char of text) characters++;
-  // An acceptance applied to an earlier text must not silently approve newly
-  // edited text in another language. Preserve deliberate inclusion/exclusion.
-  const languageCheck = languageCheckForEditedText(extraction);
   const recovering = extraction.status !== 'ok';
   const { text: ignoredText, rawText: ignoredRaw, ...previousExtraction } = extraction;
   const warnings = recovering ? [] : [...extraction.warnings];
-  if (recovering && characters < 200) warnings.push('Very little text entered (under 200 characters). Review before including.');
-  return checkLanguage({ ...extraction, status: 'ok', textSource: 'manual', text, characters, languageCheck,
-    included: recovering ? true : extraction.included, warnings,
+  if (recovering && characters < 200) warnings.push('Very little text entered (under 200 characters). Review the supplied text.');
+  return checkLanguage({ ...extraction, status: 'ok', textSource: 'manual', text, characters, warnings,
     ...(recovering ? { recovery: { method: 'manual-text', recoveredAt: new Date().toISOString(), previousExtraction } } : {}) }, language, { strategy });
 }
 
-export function initTextReview({ root = document, confirm, run, getProjectId, getLanguage, isRunning, onSaved, onSelect = () => {}, onClosed = () => {}, getSettings = async () => DEFAULT_SETTINGS, getDetectorStrategy = async () => 'franc' }) {
+export function initTextReview({ root = document, confirm, run, getProjectId, getLanguage, isRunning, onSaved, onSelect = () => {}, onClosed = () => {}, getSettings = async () => DEFAULT_SETTINGS, getDetectorStrategy = async () => 'franc', getFeedback = () => null, onImportError, onRetry, canRetry = () => true, onImport }) {
   const el = id => root.getElementById(id), dialog = el('text-review-dialog'), text = el('preview-text');
   const edit = el('text-review-edit'), save = el('text-review-save'), close = el('text-review-close'), status = el('text-review-status');
+  const retry = el('item-retry'), importFile = el('item-import');
   let current = null, baseText = '', editing = false, loading = false, saving = false, opened = false, generation = 0, confirming = false;
   const dirty = () => editing && text.value !== baseText;
   function controls() {
     edit.textContent = editing ? 'Cancel' : 'Edit';
     edit.classList.toggle('danger', editing);
     edit.classList.toggle('secondary', !editing);
-    edit.disabled = !current || loading || saving || (!editing && isRunning(current?.entry.url));
+    const item = current?.entry, available = !!item?.doc;
+    edit.hidden = save.hidden = !available;
+    text.hidden = !available || (item.doc.extraction.status !== 'ok' && !editing);
+    dialog.setAttribute('data-has-text', String(available));
+    const failed = item?.record.outcome === 'error';
+    retry.hidden = !failed;
+    importFile.hidden = !failed || item.record.errorCode === 'DOWNLOAD_TOO_LARGE';
+    retry.disabled = !failed || !canRetry();
+    importFile.disabled = importFile.hidden || isRunning(item?.url);
+    edit.disabled = !available || loading || saving || (!editing && isRunning(item.url));
     save.disabled = loading || saving || isRunning(current?.entry.url) || !dirty(); close.disabled = saving || confirming;
     text.readOnly = !editing || saving;
     dialog.setAttribute('aria-busy', String(loading || saving));
   }
   function metadata() {
-    const doc = current.entry.doc, extraction = doc.extraction;
-    el('preview-title').textContent = extraction.title || 'Document text';
-    el('preview-source').href = doc.url; el('preview-source').textContent = doc.url;
+    const item = current.entry, doc = item.doc, extraction = doc?.extraction;
+    const label = corpusStatuses[corpusItemStatus(item)].label;
+    el('preview-title').textContent = extraction?.title || 'Corpus item';
+    el('preview-source').href = item.url; el('preview-source').textContent = item.url;
+    if (!doc) {
+      const guidance = item.record.outcome === 'error' && item.record.errorCode !== 'DOWNLOAD_TOO_LARGE'
+        ? 'Open the source and use “Add this page to corpus”, or choose Import downloaded file.' : '';
+      el('preview-meta').textContent = [label, item.record.error, guidance].filter(Boolean).join(' · ');
+      return;
+    }
+    const origin = item.record.source === 'local-file'
+      ? `Imported ${formatByMIME(item.record.contentType)?.label || 'document'}`
+      : item.record.source === 'browser-session' ? 'PDF saved using browser session'
+        : item.record.outcome === 'captured' ? 'Saved from browser tab' : 'Downloaded';
     const warnings = [...fileWarnings(extraction, { details: true }), ...documentReviewMessages(extraction).map(item => item.message)].filter(Boolean);
-    el('preview-meta').textContent = `${extraction.recovery ? 'Manually recovered text · ' : ''}${extraction.extractor || 'Unsupported format'} · ${extraction.characters.toLocaleString()} characters${extraction.pageCount ? ` · ${extraction.pageCount} pages` : ''}${doc.editedAt ? ' · Manually edited' : ''}${warnings.length ? ` · ${warnings.join(' ')}` : ''}`;
+    el('preview-meta').textContent = `${label} · ${origin} · ${extraction.recovery ? 'Manually recovered text · ' : ''}${extraction.extractor || 'Unsupported format'} · ${extraction.characters.toLocaleString()} characters${extraction.pageCount ? ` · ${extraction.pageCount} pages` : ''}${doc.editedAt ? ' · Manually edited' : ''}${warnings.length ? ` · ${warnings.join(' ')}` : ''}`;
   }
   function clear() {
     const wasOpen = opened, url = current?.entry.url;
@@ -67,17 +86,17 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     const id = getProjectId(); if (!id) return;
     const request = ++generation;
     opened = loading = true; editing = false; text.value = ''; status.textContent = 'Loading text…';
-    el('preview-title').textContent = 'Document text'; el('preview-meta').textContent = '';
+    el('preview-title').textContent = 'Corpus item'; el('preview-meta').textContent = '';
     el('preview-source').textContent = ''; el('preview-source').removeAttribute('href');
     if (!dialog.open) dialog.showModal(); controls(); close.focus();
     try {
       const snapshot = await storage.readTextSnapshot(id, url);
       const value = snapshot.blob ? await snapshot.blob.text() : '';
       if (request !== generation || id !== getProjectId()) return;
-      if (!snapshot.entry?.doc) throw new Error('This document is no longer in the project.');
-      if (snapshot.entry.doc.extraction.status === 'ok' && !snapshot.blob) throw new Error('The saved document text is missing.');
-      current = { id, entry: snapshot.entry }; baseText = value; text.value = value; metadata(); onSelect(snapshot.entry.doc);
-      status.textContent = snapshot.entry.doc.extraction.status === 'ok' ? 'Read only. Choose Edit to change the corpus text.' : 'No usable text was extracted. Choose Edit to paste text from the original page or document.';
+      if (!snapshot.entry) throw new Error('This item is no longer in the project.');
+      if (snapshot.entry.doc?.extraction.status === 'ok' && !snapshot.blob) throw new Error('The saved document text is missing.');
+      current = { id, entry: snapshot.entry }; baseText = value; text.value = value; metadata(); onSelect(snapshot.entry);
+      showFeedback(getFeedback(url));
     } catch (error) { if (request === generation) status.textContent = `Could not open text: ${error.message}`; }
     finally { if (request === generation) { loading = false; controls(); } }
   }
@@ -116,7 +135,7 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
           const entry = await storage.saveEditedText(selected.id, selected.entry.url, { filename: doc.filename, revision: doc.editRevision || 0 }, value, metadata);
           if (request !== generation) return;
           current = { id: selected.id, entry }; baseText = value; editing = false; committed = true;
-          onSaved(entry, { recovered }); onSelect(entry.doc); metadataView(recovered);
+          onSaved(entry, { recovered }); onSelect(entry); metadataView(recovered);
         } catch (error) { failed = true; if (request === generation) status.textContent = `Text not saved: ${error.message}`; }
       }, { url: selected.entry.url });
       if (request === generation && !committed && !failed && !ran) status.textContent = 'Could not save now. Another BootCaT window may be processing this project. Try Save again.';
@@ -124,10 +143,49 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
       if (request === generation) status.textContent = `Text not saved: ${error.message}`;
     } finally { if (request === generation) { saving = false; controls(); } }
   });
+  function showFeedback(message) {
+    if (editing || saving) return;
+    const doc = current?.entry.doc;
+    status.textContent = message || (!doc ? '' : doc.extraction.status === 'ok'
+      ? 'Read only. Choose Edit to change the corpus text.'
+      : 'No usable text was extracted. Choose Edit to paste text from the original page or document.');
+  }
+  async function refreshItem(url) {
+    if (!current || current.entry.url !== url || editing) return;
+    const { id } = current;
+    const request = generation;
+    try {
+      const snapshot = await storage.readTextSnapshot(id, url);
+      const value = snapshot.blob ? await snapshot.blob.text() : '';
+      if (request !== generation || editing || id !== getProjectId()) return;
+      if (!snapshot.entry) { clear(); return; }
+      current = { id, entry: snapshot.entry };
+      baseText = text.value = value;
+      onSelect(snapshot.entry);
+      metadata();
+      controls();
+    } catch (error) {
+      if (request === generation) status.textContent = `Could not refresh item: ${error.message}`;
+    }
+  }
   function metadataView(recovered = false) { metadata(); status.textContent = recovered ? recoveredTextOutcome(current.entry.doc.extraction).message : 'Text saved in this project. Save corpus to download the updated corpus.'; }
+  retry.addEventListener('click', async () => {
+    if (retry.disabled || !current) return;
+    const url = current.entry.url;
+    if (await requestClose()) await onRetry?.(url);
+  });
+  importFile.addEventListener('click', () => {
+    if (!importFile.disabled && current) onImport?.(current.entry);
+  });
+  bindImportFileDrop({
+    button: importFile,
+    canImport: () => !importFile.disabled,
+    onFile: file => current && onImport?.(current.entry, file),
+    onError: (message, tone) => { if (current) onImportError?.(current.entry.url, message, tone); },
+  });
   close.addEventListener('click', requestClose);
   dialog.addEventListener('cancel', event => { event.preventDefault(); requestClose(); });
   dialog.addEventListener('close', () => { if (opened) clear(); });
   controls();
-  return { open, clear, requestClose, isDirty: dirty, isOpen: () => opened, refreshControls: controls };
+  return { open, clear, requestClose, refreshItem, isDirty: dirty, isOpen: () => opened, refreshControls: controls, showFeedback };
 }

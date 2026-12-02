@@ -79,18 +79,18 @@ test('web facade stays synchronous and plain-text decoding/normalization uses th
   assert.equal(direct.text, 'Caffè\n\n中文 😀');
   assert.equal(direct.characters, Array.from(direct.text).length);
   assert.equal(direct.encoding, 'utf-8');
-  assert.equal(direct.included, true);
+
   assert.equal(extractDocument(pdfFixture(), 'application/pdf').status, 'unsupported');
 });
 
-test('web result handling preserves access-screen exclusion, explicit extractor failures and original retention', async () => {
+test('web result handling preserves access-screen warnings, explicit extractor failures and original retention', async () => {
   const blocked = await extractCapturedDocument(encode('<html>Login</html>'), 'text/html', htmlOptions({ title: 'Sign in' }));
-  assert.equal(blocked.status, 'ok'); assert.equal(blocked.included, false);
-  assert.match(blocked.warnings.join(' '), /Excluded by default/);
+  assert.equal(blocked.status, 'ok');
+  assert.match(blocked.warnings.join(' '), /login or access-check/);
   const unavailable = await extractDownloadedDocument(encode('<html>Article</html>'), 'text/html', { ...htmlOptions(), extractor: 'defuddle', DefuddleClass: undefined });
   assert.equal(unavailable.status, 'failed'); assert.match(unavailable.warnings.join(' '), /Defuddle library did not load/);
   const unsupported = await extractDownloadedDocument(encode('original'), 'application/json');
-  assert.equal(unsupported.status, 'unsupported'); assert.equal(unsupported.text, ''); assert.equal(unsupported.included, false);
+  assert.equal(unsupported.status, 'unsupported'); assert.equal(unsupported.text, '');
   assert.match(unsupported.warnings[0], /Original file retained/);
 });
 
@@ -100,7 +100,7 @@ test('shared binary runner supports a new handler without a format-id branch', a
   const handler = { metadata: () => ({ extractor: 'fixture-parser', extractorVersion: '1' }), textLimit: 'pdfCharacters', emptyTextMessage: 'No fixture text.',
     extract: async (input, options) => { calls++; assert.equal(input, bytes); assert.ok(options.signal); return { text: 'Caffè\r\n中文 😀', warnings: ['Fixture notice'], title: 'Fixture title' }; } };
   const result = await runBinaryExtraction(bytes, { id: 'fixture-format' }, handler, { settings });
-  assert.equal(result.format, 'fixture-format'); assert.equal(result.status, 'ok'); assert.equal(result.included, true);
+  assert.equal(result.format, 'fixture-format'); assert.equal(result.status, 'ok');
   assert.equal(result.extractor, 'fixture-parser'); assert.equal(result.text, 'Caffè\n中文 😀');
   assert.equal(result.characters, Array.from(result.text).length); assert.deepEqual(result.warnings, ['Fixture notice']);
   assert.equal(calls, 1);
@@ -122,5 +122,5 @@ test('binary preflight, input bounds, cancellation and timeouts keep their exist
   assert.equal(preflight.failureKind, 'html-instead-of-pdf', 'PDF wrapper diagnosis still precedes bounds and cancellation');
   const timeout = new AbortController(); timeout.abort(new DOMException('Timed out', 'TimeoutError'));
   const timedOut = await runBinaryExtraction(bytes, { id: 'fixture' }, handler, { signal: timeout.signal });
-  assert.match(timedOut.warnings.join(' '), /timed out after/); assert.equal(timedOut.included, false);
+  assert.match(timedOut.warnings.join(' '), /timed out after/);
 });

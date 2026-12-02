@@ -9,9 +9,9 @@ import { pdfFixture } from './browser-tests.fixtures.js';
 
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const response = url => ({ bytes: new Uint8Array([1]), contentType: 'text/html', finalURL: url, status: 200 });
-const rowFor = (app, url, problems = false) => app.get(problems ? 'problem-results' : 'results').children.find(row => row.children[1].children[0].href === url);
+const rowFor = (app, url) => app.itemRow(url);
 
-test('completed text editing, inclusion and manual recovery work while another URL waits on the network; recovered queued URLs are skipped', async () => {
+test('completed text editing and manual recovery work while another URL waits on the network; recovered queued URLs are skipped', async () => {
   globalThis.indexedDB = new IDBFactory();
   const blocked = deferred(); let active;
   try {
@@ -25,13 +25,11 @@ test('completed text editing, inclusion and manual recovery work while another U
     await app.input('urls', urls.join('\n')); active = app.click('start');
     await waitFor(() => app.fetched.includes(urls[2]));
     assert.equal(app.state().downloading, true); assert.equal(app.get('export').disabled, true);
-    assert.equal(app.get('attention-section').open, false);
-    assert.equal(rowFor(app, urls[1], true).children[1].children.find(item => item.className === 'secondary import-document-button').disabled, false);
-    await rowFor(app, urls[0]).children[2].children[1].handlers.click(); await app.click('text-review-edit');
+    await app.openItem(urls[0]); await app.click('text-review-edit');
     await app.input('preview-text', 'My edited corpus text.');
     await savePage({ id: 'failed-recovery', url: urls[1], html: '<p>Recovered body</p>' }, 'concurrent');
     await app.notify({ captureRevision: { newValue: 'one' } });
-    assert.ok(rowFor(app, urls[1])); assert.equal(app.get('attention-section').hidden, true);
+    assert.ok(rowFor(app, urls[1])); assert.equal(app.itemStatus(app.itemRow(urls[1])), 'ready');
     assert.equal(app.get('document-import-status').textContent, 'Download recovered');
     assert.equal(feedback.at(-1).url, urls[1], 'committed recovery feedback must not wait for the blocked download or editor');
     assert.equal(app.get('preview-text').value, 'My edited corpus text.', 'incoming recovery must not reset an open draft');
@@ -39,8 +37,6 @@ test('completed text editing, inclusion and manual recovery work while another U
     assert.equal(await (await storage.readText('concurrent', urls[0])).text(), 'My edited corpus text.');
     assert.equal(app.state().downloading, true);
     await app.click('text-review-close');
-    const checkbox = rowFor(app, urls[0]).children[0].children[0]; checkbox.checked = false; await checkbox.handlers.change();
-    assert.equal((await storage.readDownloadTarget('concurrent', urls[0])).entry.doc.extraction.included, false);
     await savePage({ id: 'queued-recovery', url: urls[3], html: '<p>Queued recovery</p>' }, 'concurrent');
     await app.notify({ captureRevision: { newValue: 'two' } });
     assert.ok(rowFor(app, urls[3])); assert.equal(app.state().downloading, true);
@@ -85,7 +81,7 @@ test('deleting a queued failed URL prevents its resurrection; stale background c
     await app.input('urls', first + '\n' + queued); active = app.click('start'); await waitFor(() => app.fetched.length === 1);
     const version = await storage.getDeletionVersion('delete', queued);
     await savePage({ url: queued + '#part', id: 'pending', html: '<p>Pending</p>' }, 'delete');
-    await rowFor(app, queued, true).children[3].children[0].handlers.click();
+    await app.removeItem(app.itemRow(queued));
     assert.equal((await readSavedPages()).length, 0);
     await assert.rejects(savePage({ url: queued, id: 'late', html: '<p>Late</p>' }, 'delete', { url: queued, version }), /deleted while/);
     blocked.resolve(); await active;
@@ -107,7 +103,7 @@ test('locks permit work on another document, reject a second batch and exclude e
   assert.equal(await other.exclusive(() => true), true);
 });
 
-test('manual file import works during a batch, and Pause downloads does not cancel its extraction', async () => {
+test('manual file import works during a batch, and Pause build does not cancel its extraction', async () => {
   globalThis.indexedDB = new IDBFactory();
   const extracting = deferred(), release = deferred(); let active, imported, manualSignal;
   try {
@@ -121,7 +117,7 @@ test('manual file import works during a batch, and Pause downloads does not canc
     } });
     await app.input('urls', url + '\nhttps://upload.test/blocked'); active = app.click('start');
     await waitFor(() => app.fetched.length === 2);
-    await rowFor(app, url, true).children[1].children.find(item => item.className === 'secondary import-document-button').handlers.click();
+    await app.openItem(url); await app.click('item-import');
     app.get('import-document-picker').files = [new Blob([pdfFixture()], { type: 'application/pdf' })];
     imported = app.get('import-document-picker').handlers.change(); await extracting.promise;
     await app.click('stop'); await active;
@@ -163,7 +159,7 @@ test('manual text recovery publishes its outcome while a different download and 
       return response(url);
     }, extractor: async () => ({ status: 'failed', text: '', characters: 0, included: false, warnings: ['No text'] }) });
     await app.input('urls', urls.join('\n')); active = app.click('start'); await waitFor(() => app.fetched.length === 2);
-    const preview = rowFor(app, urls[0], true).children[2].children.find(node => node.className === 'secondary preview-button');
+    const preview = { handlers: { click: () => app.openItem(urls[0]) } };
     await preview.handlers.click(); await app.click('text-review-edit');
     const text = 'Manually supplied corpus text with useful terminology. '.repeat(8);
     await app.input('preview-text', text); await app.click('text-review-save');

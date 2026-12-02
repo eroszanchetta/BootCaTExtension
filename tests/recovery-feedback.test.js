@@ -3,7 +3,7 @@ import { workspace, extracted, waitFor } from './helpers/workspace.js';
 import * as storage from '../src/project-store.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recoveryOutcome, preserveRecoveryInclusion } from '../src/recovery-feedback.js';
+import { recoveryOutcome } from '../src/recovery-feedback.js';
 import { checkLanguage } from '../src/language-detection.js';
 import { savePage } from '../src/page-store.js';
 const deferred = () => {
@@ -44,24 +44,7 @@ test('recovery keeps success concise and explains language warnings and extracti
   assert.equal(failed.message, 'File imported · text still unavailable');
   assert.doesNotMatch(failed.message, /successfully/);
 });
-test('known inclusion choices survive a new extraction, while failed or language-flagged defaults do not veto recovery', async () => {
-  const next = preserveRecoveryInclusion(extraction({}), extraction({ included: false }));
-  assert.equal((await checkLanguage(next, 'none')).included, false);
-  assert.equal(
-    preserveRecoveryInclusion(extraction({}), extraction({ status: 'failed', included: false }))
-      .included,
-    true,
-  );
-  assert.equal(
-    preserveRecoveryInclusion(
-      extraction({}),
-      extraction({ included: false, languageCheck: { outcome: 'uncertain', accepted: false } }),
-    ).included,
-    true,
-  );
-});
-
-test('Include anyway and bulk language review share resolution feedback without changing passive restores', async () => {
+test('Bulk language review reports resolution without changing passive restores', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
     const feedback = [],
@@ -76,28 +59,21 @@ test('Include anyway and bulk language review share resolution feedback without 
     });
     await app.input('urls', 'https://example.org/a\nhttps://example.org/b\nhttps://example.org/c');
     await app.click('start');
-    assert.equal(app.get('problem-results').children.length, 3);
-    const accept = app
-      .get('problem-results')
-      .children[0].children[2].children.find((node) => node.textContent === 'Include anyway');
-    await accept.handlers.click();
-    assert.equal(app.get('document-import-status').textContent, 'Language warning accepted');
-    assert.equal(feedback.length, 1);
-    assert.equal(
-      (await storage.loadWorkspace('resolution')).entries[0].doc.manualInterventions.includes(
-        'language-override',
-      ),
-      true,
-    );
+    assert.equal(app.itemRows().filter((row) => app.itemStatus(row) === 'review').length, 3);
     await app.input('project-language', 'none');
     await app.get('project-language').handlers.change();
     await app.click('recheck-language');
-    assert.equal(app.get('problem-results').children.length, 0);
-    assert.equal(feedback.length, 2);
-    assert.equal(feedback[1].urls.length, 2);
+    assert.equal(
+      app
+        .itemRows()
+        .filter((row) => ['review', 'failed', 'extraction'].includes(app.itemStatus(row))).length,
+      0,
+    );
+    assert.equal(feedback.length, 1);
+    assert.equal(feedback[0].urls.length, 3);
     assert.equal(
       app.get('document-import-status').textContent,
-      'Language review cleared (2 documents)',
+      'Language check cleared (3 documents)',
     );
     const count = feedback.length;
     await app.focus();
@@ -155,15 +131,15 @@ test('recheck clears old grouped feedback, row messages and reveal targets befor
     assert.ok(begins > previousBegins, 'clear the old reveal action before rechecking begins');
     assert.equal(app.get('document-import-feedback').hidden, true);
     assert.equal(app.get('document-import-status').textContent, '');
-    for (const row of app.get('results').children)
-      assert.equal(
-        row.children[1].children.some((node) => node.className === 'hint document-import-feedback'),
-        false,
-      );
     const count = feedback.length;
     release.resolve();
     await active;
-    assert.equal(app.get('problem-results').children.length, 2);
+    assert.equal(
+      app
+        .itemRows()
+        .filter((row) => ['review', 'failed', 'extraction'].includes(app.itemStatus(row))).length,
+      2,
+    );
     assert.equal(feedback.length, count);
     await app.focus();
     assert.equal(app.get('document-import-status').textContent, '');
@@ -214,22 +190,12 @@ test('acknowledging Show clears only associated transient messages and passive r
     config.onAcknowledged(feedback.at(-1));
     assert.equal(app.get('document-import-feedback').hidden, true);
     assert.equal(app.get('document-import-status').textContent, '');
-    assert.equal(
-      app
-        .get('results')
-        .children[0].children[1].children.some(
-          (node) => node.className === 'hint document-import-feedback',
-        ),
-      true,
-    );
-    assert.equal(
-      app
-        .get('results')
-        .children[1].children[1].children.some(
-          (node) => node.className === 'hint document-import-feedback',
-        ),
-      false,
-    );
+    await app.openItem(urls[0]);
+    assert.match(app.get('text-review-status').textContent, /Download recovered/);
+    await app.click('text-review-close');
+    await app.openItem(urls[1]);
+    assert.doesNotMatch(app.get('text-review-status').textContent, /Download recovered/);
+    await app.click('text-review-close');
     const count = feedback.length;
     await app.focus();
     assert.equal(feedback.length, count);
@@ -274,7 +240,12 @@ test('a newly captured page with a language issue reports its committed warning 
     );
     assert.equal(feedback.at(-1).tone, 'warning');
     assert.equal(feedback.at(-1).url, 'https://example.org/captured');
-    assert.equal(app.get('problem-results').children.length, 1);
+    assert.equal(
+      app
+        .itemRows()
+        .filter((row) => ['review', 'failed', 'extraction'].includes(app.itemStatus(row))).length,
+      1,
+    );
   } finally {
     release.resolve();
     await active;
@@ -304,25 +275,26 @@ test('passive reassessment and external deletion remove stale row feedback witho
       url,
       current.doc.filename,
       { outcome: 'mismatch', target: 'ita', detected: 'eng', accepted: false },
-      false,
       { manualRecheck: true },
     );
     const count = feedback.length;
     await app.focus();
-    assert.equal(app.get('problem-results').children.length, 1);
-    assert.equal(app.get('document-import-feedback').hidden, true);
     assert.equal(
       app
-        .get('problem-results')
-        .children[0].children[1].children.some(
-          (node) => node.className === 'hint document-import-feedback',
-        ),
-      false,
+        .itemRows()
+        .filter((row) => ['review', 'failed', 'extraction'].includes(app.itemStatus(row))).length,
+      1,
     );
+    assert.equal(app.get('document-import-feedback').hidden, true);
     assert.equal(feedback.length, count);
     await storage.removeDocument('passive-feedback', url);
     await app.focus();
-    assert.equal(app.get('problem-results').children.length, 0);
+    assert.equal(
+      app
+        .itemRows()
+        .filter((row) => ['review', 'failed', 'extraction'].includes(app.itemStatus(row))).length,
+      0,
+    );
     assert.equal(app.get('document-import-status').textContent, '');
     assert.equal(feedback.length, count);
   } finally {
@@ -457,12 +429,11 @@ test('another window clearing a language warning also clears its old recovery wa
       url,
       current.doc.filename,
       { outcome: 'disabled', target: 'none', checkedAt: 'later' },
-      true,
       { manualRecheck: true },
     );
     const count = feedback.length;
     await app.focus();
-    assert.equal(app.get('results').children.length, 1);
+    assert.equal(app.itemRows().filter((row) => app.itemStatus(row) === 'ready').length, 1);
     assert.equal(app.get('document-import-feedback').hidden, true);
     assert.equal(app.get('document-import-status').textContent, '');
     assert.equal(feedback.length, count);

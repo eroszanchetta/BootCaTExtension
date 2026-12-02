@@ -17,8 +17,7 @@
         <a href="#project-section" class="menu-item"><img src="icons/project.svg" alt="" width="24" height="24" /><span>Project</span></a>
         <a href="#seeds-section" class="menu-item"><img src="icons/seeds.svg" alt="" width="24" height="24" /><span>Seeds &amp; Tuples</span></a>
         <a href="#search-section" class="menu-item"><img src="icons/search.svg" alt="" width="24" height="24" /><span>Search</span></a>
-        <a href="#urls-section" class="menu-item"><img src="icons/URLs.svg" alt="" width="24" height="24" /><span>URLs</span></a>
-        <a href="#review-section" class="menu-item"><img src="icons/build_corpus.svg" alt="" width="24" height="24" /><span>Build Corpus</span></a>
+        <a href="#review-section" class="menu-item"><img src="icons/build_corpus.svg" alt="" width="24" height="24" /><span>Corpus Builder</span></a>
         <a href="https://docs.sslmit.unibo.it/doku.php?id=bootcat:start" target="_blank" rel="noopener noreferrer" class="menu-item"><img src="icons/help.svg" alt="" width="24" height="24" /><span>Help</span></a>
         <button id="open-settings" class="menu-item" type="button"><img src="icons/settings.svg" alt="" width="24" height="24" /><span>Settings</span></button>
       </nav>
@@ -29,12 +28,12 @@
       <div id="download-floating-controls" class="download-floating-controls" hidden>
         <span id="header-download-count" aria-label="URLs downloaded"></span>
         <span id="header-download-url" class="download-current-url"></span>
-        <button id="floating-pause" type="button" class="secondary download-icon-button" aria-label="Pause downloads" title="Pause downloads" hidden><img src="icons/pause.svg" alt="" width="16" height="16"></button>
-        <button id="floating-resume" type="button" class="secondary download-icon-button" aria-label="Resume downloads" title="Resume downloads" hidden><img src="icons/resume.svg" alt="" width="16" height="16"></button>
+        <button id="floating-pause" type="button" class="secondary download-icon-button" aria-label="Pause build" title="Pause build" hidden><img src="icons/pause.svg" alt="" width="16" height="16"></button>
+        <button id="floating-resume" type="button" class="secondary download-icon-button" aria-label="Resume build" title="Resume build" hidden><img src="icons/resume.svg" alt="" width="16" height="16"></button>
         <progress id="header-download-progress" max="1" value="0" aria-label="URLs downloaded" hidden></progress>
       </div>
       <div id="download-feedback-content" class="download-feedback-content"><p id="download-feedback-summary" role="status" aria-live="polite" aria-atomic="true"></p></div>
-      <a id="download-feedback-link" href="#review-section">View downloads</a>
+      <a id="download-feedback-link" href="#review-section">View Corpus Builder</a>
       <a id="download-feedback-export" href="#project-section" hidden>Go to export</a>
       <button id="dismiss-download-feedback" type="button" class="secondary download-feedback-close" aria-label="Close download feedback" title="Close download feedback" hidden><span aria-hidden="true">×</span></button>
     </div>
@@ -120,19 +119,9 @@
       <p class="hint">Only tabs opened by BootCaT for this project in this browser session are included. Tabs with incomplete or blocked results stay open for review.</p></details>
       </div></details>
     </section>
-    <section id="urls-section" aria-labelledby="input-heading" tabindex="-1">
-      <details class="workspace-panel"><summary><h2 id="input-heading">URLs</h2><span id="urls-counter" class="section-counter">0 URLs</span></summary><div class="panel-content">
-      <input id="urls" type="hidden" disabled>
-      <div class="actions"><button id="edit-urls" type="button" class="secondary" disabled>Edit URLs</button><button id="undo-url-removal" type="button" class="secondary url-icon-button" aria-label="Undo URL removal" title="Undo URL removal" disabled><img src="icons/red_undo.svg" width="20" height="20" alt=""></button></div>
-      <p id="url-list-status" class="hint" role="status"></p>
-      <div id="url-list-scroll" role="region" aria-label="Project URLs" tabindex="0" hidden><ol id="url-items"></ol></div>
-      <p id="urls-warning" class="hint performance-warning" role="status" aria-live="polite"></p>
-
-      </div></details>
-    </section>
     <section id="review-section" aria-labelledby="results-heading" tabindex="-1">
-      <details class="workspace-panel"><summary><h2 id="results-heading">Build Corpus</h2><span id="build-counter" class="section-counter">0 included</span></summary><div class="panel-content">
-      <div class="actions"><button id="start" disabled><img id="download-play-icon" src="icons/resume.svg" alt="" width="16" height="16"><span id="download-start-label">Download URLs</span></button><button id="stop" class="secondary" disabled><img id="download-pause-icon" src="icons/pause.svg" alt="" width="16" height="16"><span id="download-stop-label">Pause</span></button></div>
+      <details class="workspace-panel"><summary><h2 id="results-heading">Corpus Builder</h2><span id="build-counter" class="section-counter">0 items</span></summary><div class="panel-content">
+      <div class="actions"><button id="start" disabled><img id="download-play-icon" src="icons/resume.svg" alt="" width="16" height="16"><span id="download-start-label">Build Corpus</span></button><button id="stop" class="secondary" disabled><img id="download-pause-icon" src="icons/pause.svg" alt="" width="16" height="16"><span id="download-stop-label">Pause build</span></button></div>
       <p id="download-limit-hint" class="hint">Maximum file size: 50 MiB.</p>
       <p id="download-readiness" class="hint" role="status" aria-live="polite"></p>
       <p id="download-activity" class="hint" role="status"></p>
@@ -142,20 +131,23 @@
       <progress hidden id="progress" value="0" max="1" aria-label="URLs downloaded"></progress>
       <details id="download-run-details" hidden><summary>Download details</summary><p id="download-completion-summary" class="download-completion-summary" hidden></p></details>
       <p id="saved-status" role="status" aria-live="polite"></p>
-      <input id="import-document-picker" type="file" aria-label="Choose a downloaded document for the selected failed URL" hidden>
+      <input id="import-document-picker" type="file" aria-label="Choose a downloaded file for the selected item" hidden>
       <div id="document-import-feedback" class="recovery-feedback" hidden><p id="document-import-status" role="status" aria-live="polite"></p><button id="show-imported-document" type="button" class="secondary" hidden>Show document</button></div>
-      <div id="review-lists">
-      <details id="documents-section" open><summary class="document-list-heading"><h3 id="documents-heading">Corpus documents</h3><div class="document-counts" role="status" aria-live="polite" aria-atomic="true"><span id="documents-count" class="section-counter">0 documents</span><span id="included-count" class="section-counter">0 included</span></div></summary>
-      <div class="table-wrap"><table aria-label="Documents with usable text"><thead><tr><th scope="col">Include</th><th scope="col">URL</th><th scope="col">Download / extraction</th><th scope="col">Delete</th></tr></thead><tbody id="results"></tbody></table></div></details>
-      <details id="attention-section" class="attention-section" aria-labelledby="attention-heading" data-default-collapsed hidden>
-        <summary><h3 id="attention-heading">Documents with issues</h3><span id="attention-count" class="section-counter">0 documents</span></summary>
-        <p class="hint">These documents are not included in the corpus. Review them if you wish, or leave them here. Successfully recovered documents return to the main list.</p>
-        <div class="table-wrap"><table aria-labelledby="attention-heading"><thead><tr><th scope="col">Include</th><th scope="col">URL</th><th scope="col">Download / extraction</th><th scope="col">Delete</th></tr></thead><tbody id="problem-results"></tbody></table></div>
-      </details>
+      <input id="urls" type="hidden" disabled>
+      <div class="actions"><button id="edit-urls" type="button" class="secondary" disabled>Edit URLs</button><button id="undo-url-removal" type="button" class="secondary url-icon-button" aria-label="Undo URL removal" title="Undo URL removal" disabled><img src="icons/red_undo.svg" width="20" height="20" alt=""></button></div>
+      <div class="corpus-item-filters">
+        <label>Filter by URL <input id="corpus-url-filter" type="search"></label>
+        <label>Status <select id="corpus-status-filter">
+          <option value="">All statuses</option><option value="attention">Needs attention</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="failed">Download failed</option><option value="extraction">Text unavailable</option><option value="review">Needs review</option><option value="ready">Ready</option>
+        </select></label>
+        <span id="urls-counter" role="status" aria-live="polite"></span>
       </div>
+      <p id="url-list-status" class="hint" role="status"></p>
+      <div id="url-list-scroll" role="region" aria-label="Corpus items" tabindex="0" hidden><ol id="url-items"></ol></div>
+      <p id="urls-warning" class="hint performance-warning" role="status" aria-live="polite"></p>
       <p id="corpus-status" role="status" aria-live="polite"></p>
       <div id="export-guidance" class="export-guidance" hidden>
-        <div role="status" aria-live="polite" aria-atomic="true"><p id="export-guidance-title" class="export-guidance-title"></p><p id="export-guidance-detail"></p><p id="export-guidance-issues" hidden>Some documents need attention. You can review them or export the included documents now.</p></div>
+        <div role="status" aria-live="polite" aria-atomic="true"><p id="export-guidance-title" class="export-guidance-title"></p><p id="export-guidance-detail"></p><p id="export-guidance-issues" hidden>Some documents need attention. You can review them or export the available text now.</p></div>
         <a id="go-to-export" href="#export">Go to Export Corpus <span aria-hidden="true">↑</span></a>
       </div>
       </div></details>
@@ -172,9 +164,10 @@
     </form>
   </dialog>
   <dialog id="text-review-dialog" aria-labelledby="preview-title" aria-describedby="preview-meta">
-    <div class="text-review-header"><h2 id="preview-title">Document text</h2><button id="text-review-close" type="button" class="secondary" aria-label="Close text review" title="Close text review">✕</button></div>
+    <div class="text-review-header"><h2 id="preview-title">Corpus item</h2><button id="text-review-close" type="button" class="secondary" aria-label="Close text review" title="Close text review">✕</button></div>
     <a id="preview-source" class="hint" target="_blank" rel="noopener noreferrer"></a>
     <p id="preview-meta" class="hint"></p>
+    <div class="actions"><button id="item-retry" type="button" class="secondary" hidden>Retry download</button><button id="item-import" type="button" class="secondary import-document-button" hidden>Import downloaded file</button></div>
     <label class="sr-only" for="preview-text">Corpus text</label>
     <textarea id="preview-text" readonly spellcheck="false" aria-describedby="text-review-status"></textarea>
     <div class="text-review-footer"><p id="text-review-status" class="hint" role="status" aria-live="polite"></p><div class="actions"><button id="text-review-edit" type="button" class="secondary" disabled>Edit</button><button id="text-review-save" type="button" disabled>Save</button></div></div>
@@ -217,7 +210,7 @@
       <input id="project-dialog-name" maxlength="120" required autocomplete="off" placeholder="e.g. Renewable energy corpus">
       <div id="project-dialog-language-fields"><label for="project-dialog-language">Project language</label>
       <select id="project-dialog-language" required></select>
-      <p class="hint">Choose the language you want to collect, or explicitly choose No language detection. Detection is a suggestion; you can include flagged documents manually.</p>
+      <p class="hint">Choose the language you want to collect, or choose No language detection. Language warnings appear in Corpus Builder.</p>
       </div><p id="project-dialog-error" class="error" role="alert"></p>
       <div class="actions"><button id="project-dialog-submit" type="submit">Save project name</button><button id="project-dialog-cancel" type="button" class="secondary">Cancel</button></div>
     </form>

@@ -88,7 +88,7 @@ test('queued PDF automatically replaces its failed URL, commits before acknowled
   assert.deepEqual(new Uint8Array(await (await storage.readOriginal('pdf', saved[0].doc.filename)).arrayBuffer()), pdf);
   const reopened = await workspace('pdf');
   assert.equal(reopened.get('preview-text').value, '');
-  await reopened.get('results').children[0].children[2].children[1].handlers.click();
+  await reopened.openItem();
   assert.equal(reopened.get('preview-text').value, 'Recovered PDF corpus');
   await reopened.click('export');
   assert.ok((await reopened.archive().text()).includes('%PDF-1.4'));
@@ -98,20 +98,21 @@ test('local PDF chooser keeps failures intact on invalid input and replaces only
   globalThis.indexedDB = new IDBFactory();
   const app = await workspace('local', { fetch: async () => { throw new Error('HTTP 403'); } });
   await app.input('urls', 'https://example.org/one.pdf\nhttps://example.org/two.pdf'); await app.click('start');
-  const button = app.get('problem-results').children[1].children[1].children.find(item => item.className === 'secondary import-document-button');
+  await app.openItem(app.itemRows()[1]);
+  const button = app.get('item-import');
   const input = app.get('import-document-picker');
   button.handlers.click();
-  const row = app.get('problem-results').children[1];
+  const row = app.itemRows()[1];
   await app.focus();
-  assert.equal(app.get('problem-results').children[1], row, 'returning from the chooser must not rebuild its target row');
+  assert.equal(app.itemRows()[1], row, 'returning from the chooser must not rebuild its target row');
   input.files = [new Blob(['Not PDF'])]; await input.handlers.change();
   assert.equal((await storage.loadWorkspace('local')).entries.filter(entry => entry.doc).length, 0);
   assert.match(app.get('document-import-status').textContent, /Unsupported file contents/);
   assert.equal(app.get('status').textContent, 'Finished.', 'a file-picker error must not overwrite the batch outcome');
   assert.match(app.get('document-import-status').textContent, /File not imported/);
   await app.focus();
-  assert.match(app.get('problem-results').children[1].children[1].children.find(item => item.className === 'hint document-import-feedback').textContent, /File not imported/);
-  app.get('problem-results').children[1].children[1].children.find(item => item.className === 'secondary import-document-button').handlers.click();
+  assert.match(app.get('text-review-status').textContent, /File not imported/);
+  await app.openItem(app.itemRows()[1]); await app.click('item-import');
   input.files = [new Blob([pdf])]; await input.handlers.change();
   const entries = (await storage.loadWorkspace('local')).entries;
   assert.equal(entries.length, 2); assert.equal(entries.find(entry => entry.url.endsWith('/one.pdf')).doc, null);
@@ -129,7 +130,7 @@ test('manually selected PDF above 10 MiB imports and exports exact original', as
     return { ...extracted('Large PDF text'), format: 'pdf' };
   } });
   await app.input('urls', 'https://example.org/L15.pdf'); await app.click('start');
-  app.get('problem-results').children[0].children[1].children.find(item => item.className === 'secondary import-document-button').handlers.click();
+  await app.openItem(app.itemRows()[0]); await app.click('item-import');
   app.get('import-document-picker').files = [new Blob([bytes])]; await app.get('import-document-picker').handlers.change();
   const entry = (await storage.loadWorkspace('large')).entries[0];
   assert.equal(entry.record.bytes, 15690948); assert.equal(entry.doc.extraction.status, 'ok');
@@ -145,7 +146,8 @@ test('successful downloads with failed PDF or HTML extraction do not offer PDF r
     await app.input('urls', `https://example.org/document.${format}`); await app.click('start');
     const entry = app.state().entries[0]; assert.ok(entry.doc);
     assert.ok(await storage.readOriginal('failed-extraction', entry.doc.filename));
-    assert.equal(app.get('problem-results').children[0].children[1].children.some(item => item.className === 'secondary import-document-button'), false);
+    await app.openItem();
+    assert.equal(app.get('item-import').hidden, true);
   }
 });
 
@@ -153,11 +155,11 @@ test('cancelling the native PDF chooser allows focus refresh and a subsequent se
   globalThis.indexedDB = new IDBFactory();
   const app = await workspace('cancel', { fetch: async () => { throw new Error('HTTP 403'); } });
   await app.input('urls', 'https://example.org/failed.pdf'); await app.click('start');
-  app.get('problem-results').children[0].children[1].children.find(item => item.className === 'secondary import-document-button').handlers.click();
+  await app.openItem(app.itemRows()[0]); await app.click('item-import');
   app.get('import-document-picker').handlers.cancel();
   await app.focus();
   assert.match(app.get('document-import-status').textContent, /selection cancelled/);
-  app.get('problem-results').children[0].children[1].children.find(item => item.className === 'secondary import-document-button').handlers.click();
+  await app.openItem(app.itemRows()[0]); await app.click('item-import');
   app.get('import-document-picker').files = [new Blob([pdf])]; await app.get('import-document-picker').handlers.change();
   assert.ok(app.state().entries[0].doc);
 });
@@ -179,30 +181,29 @@ test('a saved import with failed extraction remains an issue and reports the act
   const app = await workspace('import-still-failed', { fetch: async () => { throw new Error('HTTP 403'); },
     onRecoveryFeedback: value => feedback.push(value), extractor: async () => ({ status: 'failed', text: '', characters: 0, included: false, warnings: ['No extractable text found.'], format: 'pdf' }) });
   await app.input('urls', 'https://example.org/scan.pdf'); await app.click('start');
-  app.get('problem-results').children[0].children[1].children.find(item => item.className === 'secondary import-document-button').handlers.click();
+  await app.openItem(app.itemRows()[0]); await app.click('item-import');
   app.get('import-document-picker').files = [new Blob([pdf])]; await app.get('import-document-picker').handlers.change();
-  assert.equal(app.get('results').children.length, 0);
-  assert.equal(app.get('problem-results').children.length, 1);
+  assert.deepEqual(app.itemRows().map(app.itemStatus), ['extraction']);
   assert.match(app.get('document-import-status').textContent, /text still unavailable/);
-  assert.match(app.get('problem-results').children[0].children[2].children.find(item => item.className === 'hint').textContent, /No extractable text/);
+  await app.openItem();
+  assert.match(app.get('preview-meta').textContent, /No extractable text/);
   assert.equal(feedback.at(-1).tone, 'warning');
   const entry = (await storage.loadWorkspace('import-still-failed')).entries[0];
   assert.deepEqual(new Uint8Array(await (await storage.readOriginal('import-still-failed', entry.doc.filename)).arrayBuffer()), pdf);
 });
 
-test('a successful import keeps its message on the moved corpus row', async () => {
+test('a successful import keeps its message in the item details', async () => {
   globalThis.indexedDB = new IDBFactory();
   const feedback = [];
   const app = await workspace('import-success-message', { fetch: async () => { throw new Error('HTTP 403'); }, onRecoveryFeedback: value => feedback.push(value) });
   await app.input('urls', 'https://example.org/recovered.pdf'); await app.click('start');
-  app.get('problem-results').children[0].children[1].children.find(item => item.className === 'secondary import-document-button').handlers.click();
+  await app.openItem(app.itemRows()[0]); await app.click('item-import');
   app.get('import-document-picker').files = [new Blob([pdf])]; await app.get('import-document-picker').handlers.change();
-  assert.equal(app.get('problem-results').children.length, 0);
-  const message = app.get('results').children[0].children[1].children.find(item => item.className === 'hint document-import-feedback');
-  assert.match(message.textContent, /Download recovered/);
-  assert.equal(message.attributes['data-state'], 'success'); assert.equal(feedback.at(-1).tone, 'success');
+  assert.deepEqual(app.itemRows().map(app.itemStatus), ['ready']);
+  assert.match(app.get('text-review-status').textContent, /Download recovered/);
+  assert.equal(feedback.at(-1).tone, 'success');
   await app.focus();
-  assert.match(app.get('results').children[0].children[1].children.find(item => item.className === 'hint document-import-feedback').textContent, /Download recovered/);
+  assert.match(app.get('text-review-status').textContent, /Download recovered/);
 });
 
 
@@ -210,7 +211,8 @@ test('dropped recovery files use the same durable import path and affect only th
   globalThis.indexedDB = new IDBFactory();
   const app = await workspace('drop-target', { fetch: async () => { throw new Error('HTTP 403'); } });
   await app.input('urls', 'https://example.org/one.pdf\nhttps://example.org/two.pdf'); await app.click('start');
-  const button = app.get('problem-results').children[1].children[1].children.find(item => item.className === 'secondary import-document-button');
+  await app.openItem(app.itemRows()[1]);
+  const button = app.get('item-import');
   const drop = files => ({ dataTransfer: { types: ['Files'], files }, preventDefault() {}, stopPropagation() {} });
   await button.handlers.drop(drop([new Blob([pdf]), new Blob([pdf])]));
   assert.equal((await storage.loadWorkspace('drop-target')).entries.filter(entry => entry.doc).length, 0);

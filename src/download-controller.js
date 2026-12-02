@@ -113,7 +113,7 @@ export function createDownloadController(
       /* Optional attention feedback never changes the download result. */
     }
   }
-  async function start() {
+  async function start(retryURL) {
     if (
       !session.ready ||
       session.running ||
@@ -138,13 +138,15 @@ export function createDownloadController(
         await flushWrites();
         const saved = await storage.loadWorkspace(session.projectId);
         const parsed = parseURLs(saved.draft.urls);
-        if (parsed.errors.length || !parsed.urls.length) {
+        if (parsed.errors.length || !saved.items.length) {
           ui.status.textContent = parsed.errors.join(' · ') || 'Please enter at least one URL.';
           return;
         }
         session.state.batch = saved.batch;
         const queueRevision = saved.deleteRevision?.value || 0,
-          urls = planDownloads(parsed.urls, saved.entries).pending,
+          urls = planDownloads(parsed.urls, saved.items).pending.filter(
+            (url) => !retryURL || url === retryURL,
+          ),
           extractor = saved.draft.extractor;
         if (!urls.length) {
           ui.status.textContent =
@@ -240,7 +242,6 @@ export function createDownloadController(
                       status: 'failed',
                       text: '',
                       characters: 0,
-                      included: false,
                       warnings: [],
                     };
                   });
@@ -281,7 +282,6 @@ export function createDownloadController(
                         status: /** @type {const} */ ('failed'),
                         text: '',
                         characters: 0,
-                        included: false,
                         warnings: ['Download paused before processing finished.'],
                       }
                     : checkedExtraction,
