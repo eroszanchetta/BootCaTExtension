@@ -122,12 +122,11 @@
     <section id="review-section" aria-labelledby="results-heading" tabindex="-1">
       <details class="workspace-panel"><summary><h2 id="results-heading">Corpus Builder</h2><span id="build-counter" class="section-counter">0 items</span></summary><div class="panel-content">
       <div class="actions"><button id="start" disabled><img id="download-play-icon" src="icons/resume.svg" alt="" width="16" height="16"><span id="download-start-label">Build Corpus</span></button><button id="stop" class="secondary" disabled><img id="download-pause-icon" src="icons/pause.svg" alt="" width="16" height="16"><span id="download-stop-label">Pause build</span></button></div>
-      <p id="download-limit-hint" class="hint">Maximum file size: 50 MiB.</p>
       <p id="download-readiness" class="hint" role="status" aria-live="polite"></p>
       <p id="download-activity" class="hint" role="status"></p>
       <p id="status" role="status" aria-live="polite"></p>
       <p id="download-list-count" role="status" aria-live="polite"></p>
-      <p id="download-current-url" class="hint" hidden></p>
+      <p id="download-current-url" class="hint"></p>
       <progress hidden id="progress" value="0" max="1" aria-label="URLs downloaded"></progress>
       <details id="download-run-details" hidden><summary>Download details</summary><p id="download-completion-summary" class="download-completion-summary" hidden></p></details>
       <p id="saved-status" role="status" aria-live="polite"></p>
@@ -166,8 +165,10 @@
   <dialog id="text-review-dialog" aria-labelledby="preview-title" aria-describedby="preview-meta">
     <div class="text-review-header"><h2 id="preview-title">Corpus item</h2><button id="text-review-close" type="button" class="secondary" aria-label="Close text review" title="Close text review">✕</button></div>
     <a id="preview-source" class="hint" target="_blank" rel="noopener noreferrer"></a>
-    <p id="preview-meta" class="hint"></p>
-    <div class="actions"><button id="item-retry" type="button" class="secondary" hidden>Retry download</button><button id="item-import" type="button" class="secondary import-document-button" hidden>Import downloaded file</button></div>
+    <strong id="preview-assessment-status"></strong>
+    <p id="preview-meta"></p>
+    <div id="preview-language-controls" class="actions" hidden><label>Document language <select id="preview-language"></select></label><button id="save-preview-language" type="button" class="secondary">Apply language</button></div>
+    <div class="actions item-recovery-actions"><button id="item-retry" type="button" class="secondary" hidden>Retry download</button><button id="item-import" type="button" class="secondary import-document-button" hidden>Import downloaded file</button></div>
     <label class="sr-only" for="preview-text">Corpus text</label>
     <textarea id="preview-text" readonly spellcheck="false" aria-describedby="text-review-status"></textarea>
     <div class="text-review-footer"><p id="text-review-status" class="hint" role="status" aria-live="polite"></p><div class="actions"><button id="text-review-edit" type="button" class="secondary" disabled>Edit</button><button id="text-review-save" type="button" disabled>Save</button></div></div>

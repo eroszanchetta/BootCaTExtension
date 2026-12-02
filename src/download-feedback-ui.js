@@ -68,7 +68,7 @@ export function initDownloadFeedbackUI({
     if (paused) summary.textContent = 'Build paused.';
     if (current?.state === 'finished' && current.remainingIssues > 0) {
       const { remainingIssues } = current;
-      summary.textContent = `Finished with issues. ${remainingIssues} issue${remainingIssues === 1 ? '' : 's'} remaining.`;
+      summary.textContent = `Finished with issues. ${remainingIssues} document${remainingIssues === 1 ? '' : 's'} need${remainingIssues === 1 ? 's' : ''} attention.`;
     }
     const corpus = current?.state === 'finished' ? getCorpusState() : null;
     const exportReady = !!corpus?.available && (corpus.exportReady ?? true) && !corpus.exportSaved;

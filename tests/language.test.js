@@ -67,3 +67,30 @@ test('tab captures use the same language check while extraction failures stay ex
   assert.equal(app.state().entries[0].doc.extraction.languageCheck.outcome, 'uncertain'); assert.equal(app.itemStatus(app.itemRow()), 'review');
   const failure = { ...extracted(''), status: 'failed', included: false }; assert.deepEqual(await checkLanguage(failure, 'eng'), failure);
 });
+
+test('a document language correction updates review status, survives recheck and can return to automatic detection', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    const app = await workspace('correct-language', { language: 'ita', extractor: async () => extracted(english) });
+    await app.input('urls', 'https://example.org/');
+    await app.click('start');
+    await app.openItem();
+    assert.equal(app.get('preview-assessment-status').textContent, 'Needs review');
+    app.get('preview-language').value = 'ita';
+    app.get('preview-language').handlers.change();
+    await app.click('save-preview-language');
+    assert.equal(app.get('preview-assessment-status').textContent, 'Ready');
+    assert.equal(app.get('preview-meta').textContent, '');
+    await app.click('text-review-close');
+    await app.click('recheck-language');
+    const [item] = (await storage.loadWorkspace('correct-language')).items;
+    assert.equal(item.doc.extraction.languageCheck.manualLanguage, 'ita');
+    assert.equal(item.doc.manualInterventions?.length ?? 0, 0);
+    await app.openItem();
+    app.get('preview-language').value = '';
+    app.get('preview-language').handlers.change();
+    await app.click('save-preview-language');
+    assert.match(app.get('preview-meta').textContent, /Detected English/);
+    assert.equal(app.get('preview-assessment-status').textContent, 'Needs review');
+  } finally { delete globalThis.indexedDB; }
+});

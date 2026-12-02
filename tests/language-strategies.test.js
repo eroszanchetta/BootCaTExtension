@@ -89,7 +89,7 @@ test('legacy projects retain franc, strategy changes preserve assessments until 
     await storage.saveCorpusOptions(project.id,{languageDetector:'native'},0);
     assert.deepEqual((await storage.loadWorkspace(project.id)).entries[0].doc.extraction.languageCheck,before);
     const checked=await checkLanguage(extracted(prose),'eng',{strategy:'native',api:native(),browserInfo});
-    await storage.saveLanguageCheck(project.id,url,filename,checked.languageCheck,{manualRecheck:true});
+    await storage.saveLanguageCheck(project.id,url,filename,checked.languageCheck, { revision: 0 });
     const file=await makeProjectArchive(await storage.snapshotStoredProject(project));
     const restored=restoredProjectSnapshot(await openProjectArchive(file));
     await storage.replaceStoredProject(project.id,restored,restored.project);

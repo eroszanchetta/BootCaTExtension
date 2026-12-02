@@ -6,6 +6,7 @@ import { hasUsableText } from './corpus-selection.js';
 
 const fileOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'variant' });
 function detectedLanguage(check) {
+  if (check?.manualLanguage) return languageName(check.manualLanguage);
   if (!check || check.outcome === 'disabled') return 'Not checked';
   if (check.outcome === 'uncertain' || check.uncertain || !check.detected) return 'Uncertain';
   return languageName(check.detected);

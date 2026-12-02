@@ -236,6 +236,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.locator('#url-items li .preview-button').first().click();
     await page.waitForFunction(() => document.querySelector('#preview-meta').textContent === 'Pending');
     assert.equal(await page.locator('#preview-source').getAttribute('href'), 'https://one.test/');
+    assert.equal(await page.locator('#url-items li').first().getByRole('link', { name: 'Open source' }).locator('img').getAttribute('src'), 'icons/open_source.svg');
     await page.click('#text-review-close');
     await page.locator('#url-items li').first().getByRole('button', { name: 'Remove item' }).click();
     await page.waitForFunction(() => document.querySelectorAll('#url-items li').length === 1);
@@ -322,16 +323,17 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.click('#settings-save'); await page.locator('#settings-dialog[open]').waitFor({ state: 'hidden' });
     await setURLs('https://one.test\nhttps://two.test\nhttps://three.test');
     await page.waitForFunction(() => document.querySelector('#urls-warning').textContent.includes('3 URLs'));
-    assert.match(await page.locator('#download-limit-hint').innerText(), /55 MiB/);
+    assert.equal(await page.locator('#download-limit-hint').count(), 0);
     const settingsWindow = await context.newPage(); await settingsWindow.goto(origin + '/downloader.html');
-    await settingsWindow.waitForFunction(() => document.querySelector('#download-limit-hint').textContent.includes('55 MiB'));
+    await settingsWindow.waitForFunction(() => !document.querySelector('#urls').disabled);
     await settingsWindow.click('#open-settings');
     await settingsWindow.waitForFunction(() => document.querySelector('#settings-dialog').open && !document.querySelector('#settings-save').disabled);
     assert.equal(await settingsWindow.inputValue('#setting-urlWarning'), '2');
+    assert.equal(await settingsWindow.inputValue('#setting-fileMiB'), '55');
     assert.equal(await settingsWindow.inputValue('#setting-minimumSeeds'), '2');
     await settingsWindow.click('#settings-reset'); await settingsWindow.click('#settings-save');
     await settingsWindow.locator('#settings-dialog[open]').waitFor({ state: 'hidden' });
-    await page.waitForFunction(() => document.querySelector('#download-limit-hint').textContent.includes('50 MiB') && document.querySelector('#urls-warning').textContent === '');
+    await page.waitForFunction(() => document.querySelector('#urls-warning').textContent === '');
     await settingsWindow.close(); await setURLs('');
     const navNames = await page.locator('nav a').allTextContents();
     assert.equal(navNames.at(-2), 'Corpus Builder'); assert.equal(await page.locator('#save-section').count(), 0); assert.equal(navNames.at(-1), 'Help');
@@ -406,7 +408,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       row.children[0].classList.contains('query-tab-status') && row.children[1].textContent === 'Mark as no results' && row.children[2].getAttribute('aria-label') === 'Open search tab' && row.children[3].tagName === 'A'), true);
     assert.equal(await page.locator('#prepared-queries [aria-label="Open search tab"]').first().getAttribute('aria-label'), 'Open search tab');
     assert.equal(await page.locator('#prepared-queries [aria-label="Open search tab"]').first().innerText(), '');
-    assert.equal(await page.locator('#prepared-queries .query-tab-action svg').count(), 2);
+    assert.deepEqual(await page.locator('#prepared-queries [aria-label="Open search tab"] img').evaluateAll(icons => icons.map(icon => icon.getAttribute('src'))), ['icons/open_source.svg', 'icons/open_source.svg']);
     await individual.close(); await page.bringToFront();
     await page.waitForFunction(() => document.querySelector('#project-tab-count').textContent.startsWith('0 of 0'));
     assert.match(await page.locator('#prepared-queries .query-tab-status').first().innerText(), /Collected/);
@@ -857,7 +859,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.click('#text-review-edit'); await page.fill('#preview-text','Manually recovered café 中文 🐱 corpus text.'); await page.click('#text-review-save');
     await page.waitForFunction(()=>document.querySelector('#text-review-status').textContent==='Text recovered');
     assert.equal(await page.locator('#url-items li:is([data-status=failed],[data-status=extraction],[data-status=review])').count(),0); assert.equal(await page.locator('#url-items li[data-status=ready]').count(),1);
-    assert.match(await page.locator('#preview-meta').innerText(),/Manually recovered/);
+    assert.equal(await page.locator('#preview-assessment-status').innerText(), 'Ready');
     const manualRecovery=await page.evaluate(async()=>{
       const store=await import('./project-store.js'), portable=await import('./portable-project.js');
       const {project}=await (globalThis.browser??chrome).runtime.sendMessage({type:'get-project'});
@@ -881,6 +883,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.locator('#url-items .preview-button').click();
     await page.waitForFunction(() => document.querySelector('#preview-meta').textContent.includes('HTTP 403'));
     assert.equal(await page.locator('#item-import').isVisible(), true);
+    const retrySize = await page.locator('#item-retry').boundingBox();
+    const importSize = await page.locator('#item-import').boundingBox();
+    assert.equal(retrySize.height, importSize.height);
+    assert.ok(Math.abs(retrySize.width - importSize.width) < 1);
     assert.equal(await page.locator('#preview-source').getAttribute('href'), 'https://corpus.test/blocked');
     await closeTextReview();
     await search.goto('https://corpus.test/blocked');
@@ -1023,7 +1029,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await (await retryChooser).setFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfFixture({ empty: true })) });
     await page.waitForFunction(() => document.querySelector('#document-import-feedback').dataset.state === 'warning');
     assert.match(await page.locator('#document-import-status').innerText(), /text still unavailable/);
-    await page.waitForFunction(() => document.querySelector('#preview-meta').textContent.includes('Text unavailable'));
+    await page.waitForFunction(() => document.querySelector('#preview-assessment-status').textContent === 'Text unavailable');
     await closeTextReview();
     assert.equal(await page.locator('#url-items li[data-status=ready]').count(), 0);
     await deleteAllRows();

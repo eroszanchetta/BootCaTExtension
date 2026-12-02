@@ -155,15 +155,9 @@ export function initWorkspace({
   async function loadSettings() {
     session.currentSettings = await readSettings(ext.storage.local);
     warnURLs();
-    updateLimitHints();
     session.seedsUI?.setMinimumSeeds?.(session.currentSettings.minimumSeeds);
     return session.currentSettings;
   }
-  function updateLimitHints() {
-    const hint = document.getElementById('download-limit-hint');
-    hint.textContent = `Maximum file size: ${session.currentSettings.fileMiB} MiB.`;
-  }
-
   const isCorpusExportSaved = () => !!session.corpusExportUI?.isSaved();
 
   const documentImportMessages = new Map(),
@@ -628,7 +622,7 @@ export function initWorkspace({
     if (count.textContent !== label) count.textContent = label;
     const url = document.getElementById('download-current-url');
     url.textContent = localURL || remoteURL;
-    url.hidden = !url.textContent;
+    url.title = url.textContent;
     ui.progress.max = Math.max(1, total);
     ui.progress.value = downloaded;
     ui.progress.hidden = !active || !total;
@@ -1129,7 +1123,7 @@ export function initWorkspace({
               entry.url,
               entry.doc.filename,
               result.languageCheck,
-              { manualRecheck: true },
+              { revision: entry.doc.editRevision || 0 },
             ),
           );
           checked++;
