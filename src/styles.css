@@ -36,7 +36,6 @@ table { border-collapse: collapse; width: 100%; text-align: left; font-size: .85
 th, td { padding: 10px 8px; border-bottom: 1px solid #dbe7ef; vertical-align: top; }
 td { overflow-wrap: anywhere; }
 .preview-button { display: block; padding: 5px 10px; margin-top: 8px; font-size: .8rem; }
-.import-document-button { display: block; padding: 5px 10px; margin-top: 8px; font-size: .8rem; }
 .error { color: #a22d25; }
 footer { padding: 4px; }
 select, input { width: 100%; padding: 10px; border: 1px solid #7697ad; border-radius: 8px; font: inherit; background: white; color: inherit; }
@@ -116,7 +115,7 @@ nav a:hover { background: #c7ddeb; }
 .query-tab-status[data-status="attention"], .query-tab-status[data-status="closed"] { background: #fff1ce; color: #73520c; }
 .query-tab-status[data-status="collected"] { background: #e1f1e8; color: #245b40; }
 .query-tab-action { padding: 3px 8px; font-size: .85em; }
-.query-tab-action svg { display: block; }
+.query-tab-action :is(svg, img) { display: block; }
 #prepared-queries .query-tab-action { margin-right: 8px; vertical-align: middle; }
 .search-filters [aria-invalid="true"] { border-color: #a04420; }
 
@@ -301,3 +300,13 @@ button.corpus-item-title:hover { text-decoration: underline; }
 .corpus-icon-control:hover::after, .corpus-icon-control:focus-visible::after { visibility: visible; transition: visibility 120ms; }
 #preview-text[hidden] { display: none; }
 #text-review-dialog[data-has-text="false"] { height: auto; }
+
+#download-current-url { min-height: 1.5em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#preview-assessment-status { flex-shrink: 0; }
+#preview-meta { white-space: pre-line; }
+#preview-meta:empty, #preview-assessment-status:empty { display: none; }
+#preview-meta[data-attention="true"] { border-inline-start: 4px solid #a65d00; padding: .5rem .75rem; background: #fff3da; color: #643a00; font-weight: 650; }
+#preview-language-controls { align-items: end; }
+#preview-language-controls label { display: grid; gap: .25rem; }
+.item-recovery-actions { align-items: stretch; width: min(100%, 28rem); }
+.item-recovery-actions button { flex: 1 1 12rem; min-height: 2.5rem; }

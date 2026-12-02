@@ -1,11 +1,10 @@
-import { formatByMIME } from './document-formats.js';
 import { corpusItemStatus, corpusStatuses } from './corpus-items.js';
 import { bindImportFileDrop } from './import-file-drop.js';
 import { recoveredTextOutcome } from './operation-feedback.js';
-import { documentReviewMessages } from './document-assessment.js';
+import { pendingReviewCriteria } from './document-assessment.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import * as storage from './project-store.js';
-import { checkLanguage } from './language-detection.js';
+import { checkLanguage, languageName, supportedLanguages } from './language-detection.js';
 import { fileWarnings } from './pdf-recovery.js';
 
 export const EDIT_TEXT_LIMIT = DEFAULT_SETTINGS.editCharacters;
@@ -25,6 +24,18 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
   const el = id => root.getElementById(id), dialog = el('text-review-dialog'), text = el('preview-text');
   const edit = el('text-review-edit'), save = el('text-review-save'), close = el('text-review-close'), status = el('text-review-status');
   const retry = el('item-retry'), importFile = el('item-import');
+  const language = el('preview-language'), applyLanguage = el('save-preview-language');
+  const assessment = el('preview-assessment-status'), meta = el('preview-meta');
+  const automatic = root.createElement('option');
+  automatic.value = '';
+  automatic.textContent = 'Automatic detection';
+  language.append(automatic);
+  for (const { code, name } of supportedLanguages) {
+    const option = root.createElement('option');
+    option.value = code;
+    option.textContent = name;
+    language.append(option);
+  }
   let current = null, baseText = '', editing = false, loading = false, saving = false, opened = false, generation = 0, confirming = false;
   const dirty = () => editing && text.value !== baseText;
   function controls() {
@@ -40,6 +51,10 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     importFile.hidden = !failed || item.record.errorCode === 'DOWNLOAD_TOO_LARGE';
     retry.disabled = !failed || !canRetry();
     importFile.disabled = importFile.hidden || isRunning(item?.url);
+    const check = item?.doc?.extraction.languageCheck;
+    el('preview-language-controls').hidden = item?.doc?.extraction.status !== 'ok';
+    language.disabled = editing || loading || saving || !available || isRunning(item?.url);
+    applyLanguage.disabled = language.disabled || language.value === (check?.manualLanguage || '');
     edit.disabled = !available || loading || saving || (!editing && isRunning(item.url));
     save.disabled = loading || saving || isRunning(current?.entry.url) || !dirty(); close.disabled = saving || confirming;
     text.readOnly = !editing || saving;
@@ -50,19 +65,22 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     const label = corpusStatuses[corpusItemStatus(item)].label;
     el('preview-title').textContent = extraction?.title || 'Corpus item';
     el('preview-source').href = item.url; el('preview-source').textContent = item.url;
+    const check = extraction?.languageCheck;
+    automatic.textContent = check?.detected && !check.manualLanguage
+      ? `Automatic detection (${languageName(check.detected)})` : 'Automatic detection';
+    language.value = check?.manualLanguage || '';
+    assessment.textContent = doc ? label : '';
+    meta.setAttribute('data-attention', String(!!corpusStatuses[corpusItemStatus(item)].attention));
     if (!doc) {
       const guidance = item.record.outcome === 'error' && item.record.errorCode !== 'DOWNLOAD_TOO_LARGE'
         ? 'Open the source and use “Add this page to corpus”, or choose Import downloaded file.' : '';
-      el('preview-meta').textContent = [label, item.record.error, guidance].filter(Boolean).join(' · ');
+      meta.textContent = [label, item.record.error, guidance].filter(Boolean).join('\n');
       return;
     }
-    const origin = item.record.source === 'local-file'
-      ? `Imported ${formatByMIME(item.record.contentType)?.label || 'document'}`
-      : item.record.source === 'browser-session' ? 'PDF saved using browser session'
-        : item.record.outcome === 'captured' ? 'Saved from browser tab' : 'Downloaded';
-    const warnings = [...fileWarnings(extraction, { details: true }), ...documentReviewMessages(extraction).map(item => item.message)].filter(Boolean);
-    el('preview-meta').textContent = `${label} · ${origin} · ${extraction.recovery ? 'Manually recovered text · ' : ''}${extraction.extractor || 'Unsupported format'} · ${extraction.characters.toLocaleString()} characters${extraction.pageCount ? ` · ${extraction.pageCount} pages` : ''}${doc.editedAt ? ' · Manually edited' : ''}${warnings.length ? ` · ${warnings.join(' ')}` : ''}`;
+    const issues = pendingReviewCriteria(extraction).map(criterion => criterion.message(extraction));
+    meta.textContent = [...issues, ...fileWarnings(extraction)].filter(Boolean).join('\n');
   }
+
   function clear() {
     const wasOpen = opened, url = current?.entry.url;
     generation++; opened = loading = editing = saving = false; current = null; baseText = ''; text.value = ''; text.readOnly = true;
@@ -86,7 +104,7 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     const id = getProjectId(); if (!id) return;
     const request = ++generation;
     opened = loading = true; editing = false; text.value = ''; status.textContent = 'Loading text…';
-    el('preview-title').textContent = 'Corpus item'; el('preview-meta').textContent = '';
+    el('preview-title').textContent = 'Corpus item'; meta.textContent = ''; assessment.textContent = '';
     el('preview-source').textContent = ''; el('preview-source').removeAttribute('href');
     if (!dialog.open) dialog.showModal(); controls(); close.focus();
     try {
@@ -169,6 +187,38 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     }
   }
   function metadataView(recovered = false) { metadata(); status.textContent = recovered ? recoveredTextOutcome(current.entry.doc.extraction).message : 'Text saved in this project. Save corpus to download the updated corpus.'; }
+  language.addEventListener('change', controls);
+  applyLanguage.addEventListener('click', async () => {
+    if (applyLanguage.disabled || !current) return;
+    const selected = current, request = generation, manualLanguage = language.value;
+    const { id, entry: { url, doc } } = selected;
+    const target = getLanguage();
+    saving = true;
+    controls();
+    try {
+      const ran = await run(async () => {
+        const strategy = await getDetectorStrategy();
+        const result = await checkLanguage({
+          ...doc.extraction,
+          text: baseText,
+          languageCheck: manualLanguage ? { manualLanguage } : undefined,
+        }, target, { strategy });
+        if (request !== generation || id !== getProjectId()) return;
+        if (getLanguage() !== target) throw new Error('The project language changed. Apply the correction again.');
+        const entry = await storage.saveLanguageCheck(id, url, doc.filename, result.languageCheck, { revision: doc.editRevision || 0 });
+        if (request !== generation) return;
+        current = { id, entry };
+        onSaved(entry);
+        metadata();
+        status.textContent = manualLanguage ? 'Document language saved.' : 'Automatic language detection restored.';
+      }, { url });
+      if (!ran && request === generation) status.textContent = 'Could not save the language correction. Try again.';
+    } catch (error) {
+      if (request === generation) status.textContent = error.message;
+    } finally {
+      if (request === generation) { saving = false; controls(); }
+    }
+  });
   retry.addEventListener('click', async () => {
     if (retry.disabled || !current) return;
     const url = current.entry.url;

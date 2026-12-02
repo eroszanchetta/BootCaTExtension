@@ -174,7 +174,12 @@ export function initURLListUI({
       }
       const manual = createManualIndicator?.(item);
       if (manual) identity.append(manual);
-      const source = iconControl(root.createElement('a'), 'Open source', '↗');
+      const source = iconControl(root.createElement('a'), 'Open source');
+      const sourceIcon = root.createElement('img');
+      sourceIcon.src = 'icons/open_source.svg';
+      sourceIcon.alt = '';
+      sourceIcon.width = sourceIcon.height = 18;
+      source.append(sourceIcon);
       source.href = url;
       source.target = '_blank';
       source.rel = 'noopener noreferrer';

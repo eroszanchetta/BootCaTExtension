@@ -11,7 +11,7 @@ export const hasLanguageWarning = extraction => ['mismatch', 'uncertain'].includ
 export function languageMessage(extraction) {
   const check = extraction?.languageCheck;
   if (!check || check.outcome === 'disabled') return '';
-  const message = check.unavailable ? `Language check unavailable. ${check.reason}` : check.outcome === 'mismatch' ? `Detected ${languageName(check.detected)}; expected ${languageName(check.target)}.`
+  const message = check.unavailable ? `Language check unavailable. ${check.reason}` : check.outcome === 'mismatch' ? `${check.manualLanguage ? 'Set manually to' : 'Detected'} ${languageName(check.detected)}; expected ${languageName(check.target)}.`
     : check.outcome === 'match' ? `Detected ${languageName(check.detected)}; matches project language.`
     : `Language uncertain. ${check.reason || 'The text may be short, ambiguous or multilingual.'} Checked against ${languageName(check.target)}.`;
   return message;

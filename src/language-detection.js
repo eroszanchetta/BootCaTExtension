@@ -8,6 +8,12 @@ export async function checkLanguage(extraction, target = NO_LANGUAGE, { detector
   if (extraction.status !== 'ok') return extraction;
   validateLanguage(target); validateLanguageDetector(strategy);
   const result = { target, strategy, checkedAt };
+  const manualLanguage = extraction.languageCheck?.manualLanguage;
+  if (manualLanguage) {
+    validateLanguage(manualLanguage);
+    const outcome = target === NO_LANGUAGE ? 'disabled' : manualLanguage === target ? 'match' : 'mismatch';
+    return { ...extraction, languageCheck: { ...result, manualLanguage, detected: manualLanguage, outcome, detector: { id: 'manual' } } };
+  }
   if (target === NO_LANGUAGE) return { ...extraction, languageCheck: { ...result, outcome: 'disabled', detector: null } };
   try {
     const assessment = detector
