@@ -10,7 +10,6 @@ export function initURLListUI({
   canEdit,
   canRemove,
   change,
-  undo,
   showDocument,
   rows,
   isProcessing,
@@ -25,8 +24,7 @@ export function initURLListUI({
     field = get('url-editor-input');
   const errors = get('url-editor-errors'),
     save = get('save-url-edit');
-  const editButton = get('edit-urls'),
-    undoButton = get('undo-url-removal');
+  const editButton = get('edit-urls');
   const urlFilter = get('corpus-url-filter'),
     statusFilter = get('corpus-status-filter');
   const detailsButtons = new Map(),
@@ -37,8 +35,7 @@ export function initURLListUI({
     timer,
     saving = false,
     previousState,
-    entries = [],
-    undoAvailable;
+    entries = [];
   const renderValidation = () => {
     clearTimeout(timer);
     const messages = parseURLs(field.value).errors;
@@ -67,8 +64,6 @@ export function initURLListUI({
     saving = true;
     save.disabled = true;
     const next = parseURLs(field.value).urls.join('\n');
-    // Close before opening the shared destructive confirmation. Canceling the
-    // confirmation returns to this draft if the underlying list is still current.
     dialog.close();
     try {
       if (!(await edit(baseline, next)) && input.value === baseline && !editButton.disabled) {
@@ -80,14 +75,6 @@ export function initURLListUI({
     } finally {
       saving = false;
       if (dialog.open) renderValidation();
-    }
-  });
-  undoButton.addEventListener('click', async () => {
-    try {
-      await undo();
-      if (root.activeElement === root.body) editButton.focus({ preventScroll: true });
-    } catch (error) {
-      report(error);
     }
   });
   function iconControl(node, label, icon) {
@@ -105,18 +92,23 @@ export function initURLListUI({
 
   function render() {
     const { errors } = parseURLs(input.value);
-    const items = entries;
+    const items = entries.filter((item) =>
+      statusFilter.value === 'deleted' ? item.deleted : !item.deleted,
+    );
+    const activeCount =
+      statusFilter.value === 'deleted' ? entries.length - items.length : items.length;
     const visible = filterCorpusItems(items, urlFilter.value, statusFilter.value, isProcessing);
     editButton.disabled = !canEdit();
-    undoButton.disabled = !undoAvailable || !canRemove(undoAvailable);
     get('urls-counter').textContent =
       `${visible.length.toLocaleString()} of ${items.length.toLocaleString()} item${items.length === 1 ? '' : 's'}`;
     get('build-counter').textContent =
-      `${items.length.toLocaleString()} item${items.length === 1 ? '' : 's'}`;
+      `${activeCount.toLocaleString()} item${activeCount === 1 ? '' : 's'}`;
     get('url-list-status').textContent = errors.length
       ? 'Open Edit URLs to fix invalid lines in the saved list.'
       : !items.length
-        ? 'Add URLs from search results or use Edit URLs.'
+        ? statusFilter.value === 'deleted'
+          ? 'No deleted items.'
+          : 'Add URLs from search results or use Edit URLs.'
         : !visible.length
           ? 'No items match these filters.'
           : '';
@@ -183,14 +175,23 @@ export function initURLListUI({
       source.href = url;
       source.target = '_blank';
       source.rel = 'noopener noreferrer';
-      const remove = iconControl(root.createElement('button'), 'Remove item');
+      const remove = iconControl(
+        root.createElement('button'),
+        item.deleted ? 'Restore item' : 'Delete item',
+      );
       remove.type = 'button';
-      remove.classList.toggle('delete-button', true);
-      remove.append(createTrashIcon(root));
+      remove.classList.toggle('delete-button', !item.deleted);
+      if (item.deleted) {
+        const icon = root.createElement('img');
+        icon.src = 'icons/restore_item.svg';
+        icon.alt = '';
+        icon.width = icon.height = 20;
+        remove.append(icon);
+      } else remove.append(createTrashIcon(root));
       remove.disabled = !canRemove(url);
       remove.addEventListener('click', async () => {
         try {
-          await change(url);
+          await change(url, !!item.deleted);
           if (root.activeElement === root.body) focusAfterRemoval(url);
         } catch (error) {
           report(error);
@@ -219,17 +220,31 @@ export function initURLListUI({
   }
 
   function focusAfterRemoval(url) {
-    (removeButtons.get(url) || (!undoButton.disabled ? undoButton : editButton)).focus({
+    (removeButtons.get(url) || statusFilter).focus({
       preventScroll: true,
     });
   }
   urlFilter.addEventListener('input', render);
   statusFilter.addEventListener('change', render);
   return {
-    render(items, undoURL) {
+    render(items) {
       entries = items;
-      undoAvailable = undoURL;
       render();
+    },
+    animateRemoval(urls) {
+      if (root.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      return Promise.all(
+        urls.map((url) =>
+          rows
+            .get(url)
+            ?.animate?.([{ opacity: 1 }, { opacity: 0, transform: 'translateX(-1rem)' }], {
+              duration: 180,
+              easing: 'ease-in',
+              fill: 'forwards',
+            })
+            .finished.catch(() => {}),
+        ),
+      );
     },
     select(url) {
       selectedURL = url;

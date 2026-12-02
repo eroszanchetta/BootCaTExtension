@@ -25,7 +25,7 @@ export const savePage = (page, projectId, expected) => dbTransaction(['pages', '
     if (expected) {
       const deleted = tx.objectStore('meta').get(deletionKey(expected.url));
       deleted.onsuccess = () => {
-        if ((deleted.result?.version || 0) !== expected.version) fail(new Error('This document was deleted while the page was being captured. Save it again if you want to add it back.'));
+        if ((deleted.result?.version || 0) !== expected.version) fail(new Error('This document was deleted while the page was being captured. Restore it in Corpus Builder if you want to add it back.'));
       };
     }
     const request = store.getAll();

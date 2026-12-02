@@ -4,7 +4,7 @@ import { recoveredTextOutcome } from './operation-feedback.js';
 import { pendingReviewCriteria } from './document-assessment.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 import * as storage from './project-store.js';
-import { checkLanguage, languageName, supportedLanguages } from './language-detection.js';
+import { checkLanguage, hasLanguageWarning } from './language-detection.js';
 import { fileWarnings } from './pdf-recovery.js';
 
 export const EDIT_TEXT_LIMIT = DEFAULT_SETTINGS.editCharacters;
@@ -16,26 +16,16 @@ export async function checkEditedText(extraction, text, language, settings = DEF
   const { text: ignoredText, rawText: ignoredRaw, ...previousExtraction } = extraction;
   const warnings = recovering ? [] : [...extraction.warnings];
   if (recovering && characters < 200) warnings.push('Very little text entered (under 200 characters). Review the supplied text.');
-  return checkLanguage({ ...extraction, status: 'ok', textSource: 'manual', text, characters, warnings,
+  return checkLanguage({ ...extraction, languageCheck: undefined, status: 'ok', textSource: 'manual', text, characters, warnings,
     ...(recovering ? { recovery: { method: 'manual-text', recoveredAt: new Date().toISOString(), previousExtraction } } : {}) }, language, { strategy });
 }
 
-export function initTextReview({ root = document, confirm, run, getProjectId, getLanguage, isRunning, onSaved, onSelect = () => {}, onClosed = () => {}, getSettings = async () => DEFAULT_SETTINGS, getDetectorStrategy = async () => 'franc', getFeedback = () => null, onImportError, onRetry, canRetry = () => true, onImport }) {
+export function initTextReview({ root = document, confirm, run, getProjectId, getLanguage, isRunning, onSaved, onSelect = () => {}, onClosed = () => {}, getSettings = async () => DEFAULT_SETTINGS, getDetectorStrategy = async () => 'franc', getFeedback = () => null, onImportError, onRetry, canRetry = () => true, onImport, onDelete }) {
   const el = id => root.getElementById(id), dialog = el('text-review-dialog'), text = el('preview-text');
   const edit = el('text-review-edit'), save = el('text-review-save'), close = el('text-review-close'), status = el('text-review-status');
   const retry = el('item-retry'), importFile = el('item-import');
-  const language = el('preview-language'), applyLanguage = el('save-preview-language');
+  const confirmLanguage = el('confirm-preview-language'), deleteItem = el('preview-delete');
   const assessment = el('preview-assessment-status'), meta = el('preview-meta');
-  const automatic = root.createElement('option');
-  automatic.value = '';
-  automatic.textContent = 'Automatic detection';
-  language.append(automatic);
-  for (const { code, name } of supportedLanguages) {
-    const option = root.createElement('option');
-    option.value = code;
-    option.textContent = name;
-    language.append(option);
-  }
   let current = null, baseText = '', editing = false, loading = false, saving = false, opened = false, generation = 0, confirming = false;
   const dirty = () => editing && text.value !== baseText;
   function controls() {
@@ -43,19 +33,20 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     edit.classList.toggle('danger', editing);
     edit.classList.toggle('secondary', !editing);
     const item = current?.entry, available = !!item?.doc;
-    edit.hidden = save.hidden = !available;
+    edit.hidden = save.hidden = !available || !!item?.deleted;
     text.hidden = !available || (item.doc.extraction.status !== 'ok' && !editing);
     dialog.setAttribute('data-has-text', String(available));
-    const failed = item?.record.outcome === 'error';
+    const failed = !item?.deleted && item?.record.outcome === 'error';
     retry.hidden = !failed;
     importFile.hidden = !failed || item.record.errorCode === 'DOWNLOAD_TOO_LARGE';
     retry.disabled = !failed || !canRetry();
     importFile.disabled = importFile.hidden || isRunning(item?.url);
-    const check = item?.doc?.extraction.languageCheck;
-    el('preview-language-controls').hidden = item?.doc?.extraction.status !== 'ok';
-    language.disabled = editing || loading || saving || !available || isRunning(item?.url);
-    applyLanguage.disabled = language.disabled || language.value === (check?.manualLanguage || '');
-    edit.disabled = !available || loading || saving || (!editing && isRunning(item.url));
+    confirmLanguage.hidden = !!item?.deleted || item?.doc?.extraction.status !== 'ok' || !hasLanguageWarning(item?.doc?.extraction) || getLanguage() === 'none';
+    confirmLanguage.disabled = editing || loading || saving || isRunning(item?.url);
+    deleteItem.hidden = !item || !onDelete;
+    deleteItem.textContent = item?.deleted ? 'Restore item' : 'Delete item';
+    deleteItem.disabled = editing || loading || saving || isRunning(item?.url);
+    edit.disabled = !!item?.deleted || !available || loading || saving || (!editing && isRunning(item.url));
     save.disabled = loading || saving || isRunning(current?.entry.url) || !dirty(); close.disabled = saving || confirming;
     text.readOnly = !editing || saving;
     dialog.setAttribute('aria-busy', String(loading || saving));
@@ -65,10 +56,6 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     const label = corpusStatuses[corpusItemStatus(item)].label;
     el('preview-title').textContent = extraction?.title || 'Corpus item';
     el('preview-source').href = item.url; el('preview-source').textContent = item.url;
-    const check = extraction?.languageCheck;
-    automatic.textContent = check?.detected && !check.manualLanguage
-      ? `Automatic detection (${languageName(check.detected)})` : 'Automatic detection';
-    language.value = check?.manualLanguage || '';
     assessment.textContent = doc ? label : '';
     meta.setAttribute('data-attention', String(!!corpusStatuses[corpusItemStatus(item)].attention));
     if (!doc) {
@@ -164,7 +151,7 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
   function showFeedback(message) {
     if (editing || saving) return;
     const doc = current?.entry.doc;
-    status.textContent = message || (!doc ? '' : doc.extraction.status === 'ok'
+    status.textContent = message || (!doc ? '' : current.entry.deleted ? 'Restore this item to edit its text.' : doc.extraction.status === 'ok'
       ? 'Read only. Choose Edit to change the corpus text.'
       : 'No usable text was extracted. Choose Edit to paste text from the original page or document.');
   }
@@ -187,37 +174,38 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     }
   }
   function metadataView(recovered = false) { metadata(); status.textContent = recovered ? recoveredTextOutcome(current.entry.doc.extraction).message : 'Text saved in this project. Save corpus to download the updated corpus.'; }
-  language.addEventListener('change', controls);
-  applyLanguage.addEventListener('click', async () => {
-    if (applyLanguage.disabled || !current) return;
-    const selected = current, request = generation, manualLanguage = language.value;
-    const { id, entry: { url, doc } } = selected;
-    const target = getLanguage();
+  confirmLanguage.addEventListener('click', async () => {
+    if (confirmLanguage.hidden || confirmLanguage.disabled || !current) return;
+    const { id, entry: { url, doc } } = current;
+    const request = generation, target = getLanguage();
     saving = true;
     controls();
     try {
       const ran = await run(async () => {
-        const strategy = await getDetectorStrategy();
         const result = await checkLanguage({
           ...doc.extraction,
-          text: baseText,
-          languageCheck: manualLanguage ? { manualLanguage } : undefined,
-        }, target, { strategy });
+          languageCheck: { confirmedLanguage: target },
+        }, target, { strategy: await getDetectorStrategy() });
         if (request !== generation || id !== getProjectId()) return;
-        if (getLanguage() !== target) throw new Error('The project language changed. Apply the correction again.');
+        if (getLanguage() !== target) throw new Error('The project language changed. Review the item again.');
         const entry = await storage.saveLanguageCheck(id, url, doc.filename, result.languageCheck, { revision: doc.editRevision || 0 });
         if (request !== generation) return;
         current = { id, entry };
         onSaved(entry);
         metadata();
-        status.textContent = manualLanguage ? 'Document language saved.' : 'Automatic language detection restored.';
+        status.textContent = 'Corpus language confirmed.';
       }, { url });
-      if (!ran && request === generation) status.textContent = 'Could not save the language correction. Try again.';
+      if (!ran && request === generation) status.textContent = 'Could not confirm the corpus language. Try again.';
     } catch (error) {
       if (request === generation) status.textContent = error.message;
     } finally {
       if (request === generation) { saving = false; controls(); }
     }
+  });
+  deleteItem.addEventListener('click', async () => {
+    if (deleteItem.disabled || !current) return;
+    const { url, deleted } = current.entry;
+    if (await requestClose()) await onDelete?.(url, !!deleted);
   });
   retry.addEventListener('click', async () => {
     if (retry.disabled || !current) return;

@@ -75,7 +75,7 @@ export function initWorkspace({
     state: undefined,
     items: [],
     get entries() {
-      return this.items.filter((item) => item.record.outcome !== 'pending');
+      return this.items.filter((item) => !item.deleted && item.record.outcome !== 'pending');
     },
     searchUI: undefined,
     seedsUI: undefined,
@@ -127,7 +127,6 @@ export function initWorkspace({
     ].map((id) => [id, document.getElementById(id)]),
   );
 
-  let lastURLRemoval;
   const rows = new Map();
   const urlList = initURLListUI?.({
     root: document,
@@ -135,8 +134,7 @@ export function initWorkspace({
     edit: editURLList,
     canEdit: () => !ui.urls.disabled && !session.importing && !hasDocumentWork(),
     canRemove: (url) => session.ready && !session.resetting && !isDocumentBusy(url),
-    change: removeURL,
-    undo: undoURLRemoval,
+    change: changeItemDeletion,
     showDocument: async (url) => {
       try {
         await flushWrites();
@@ -220,9 +218,8 @@ export function initWorkspace({
       session.running = session.downloading = session.importing = false;
       updateControls();
       invalidateArchive();
-      lastURLRemoval = undefined;
       ui.urls.value = '';
-      urlList?.render([], undefined);
+      urlList?.render([]);
       clearPreview();
       document.getElementById('project-name').value = '';
       session.items = [];
@@ -257,6 +254,7 @@ export function initWorkspace({
       urlList?.select(item?.url);
     },
     onRetry: (url) => downloads.start(url),
+    onDelete: changeItemDeletion,
     canRetry: () => !ui.start.disabled,
     onImport: chooseRecoveryFile,
     onImportError: documentImportMessage,
@@ -382,102 +380,26 @@ export function initWorkspace({
     warnURLs();
     updateControls();
   }
-  async function confirmURLRemoval(entries) {
-    const saved = entries.filter((entry) => entry.doc);
-    if (!saved.length) return new Map();
-    const single = saved.length === 1;
-    const downloaded = single && ['downloaded', 'captured'].includes(saved[0].record.outcome);
-    const accepted = await confirmAction({
-      title: single ? 'Remove URL and document?' : 'Remove URLs and documents?',
-      message: single
-        ? `This URL ${downloaded ? 'has already been downloaded' : 'has a saved document'}. Removing the URL will also delete the document from this project.`
-        : `These URLs have ${saved.length} saved documents. Removing the URLs will also delete those documents from this project.`,
-      confirmLabel: single ? 'Remove URL and document' : 'Remove URLs and documents',
-      destructive: true,
-    });
-    return accepted ? new Map(saved.map((entry) => [entry.url, entry.doc.filename])) : null;
-  }
   async function editURLList(expected, next) {
     let saved = false;
     await work(async () => {
       await flushWrites();
-      const current = await storage.loadWorkspace(session.projectId);
-      if (current.draft.urls !== expected)
-        throw new Error('The URL list changed. Reopen Edit URLs and try again.');
-      const kept = new Set(parseURLs(next).urls);
-      const previouslyListed = new Set(parseURLs(expected).urls);
-      const confirmed = await confirmURLRemoval(
-        current.entries.filter((entry) => previouslyListed.has(entry.url) && !kept.has(entry.url)),
-      );
-      if (!confirmed || session.resetting) return;
-      lastURLRemoval = undefined;
-      applyURLChange(
-        await storage.replaceProjectURLs(session.projectId, expected, next, confirmed),
-      );
+      const result = await storage.replaceProjectURLs(session.projectId, expected, next);
+      await urlList?.animateRemoval(result.removed);
+      applyURLChange(result);
       saved = true;
     });
     return saved;
   }
-  async function removeURL(url) {
-    await documentWork(url, async () => {
+  async function changeItemDeletion(url, restore = false) {
+    return documentWork(url, async () => {
       await flushWrites();
-      const { draft, entries } = await storage.loadWorkspace(session.projectId);
-      const lines = draft.urls.split(/\r?\n/);
-      const urls = parseURLs(draft.urls).urls;
-      const index = urls.indexOf(url);
-      if (index < 0) {
-        const item = entries.find((entry) => entry.url === url);
-        if (!item) return;
-        const confirmed = await confirmURLRemoval([item]);
-        if (!confirmed || session.resetting) return;
-        lastURLRemoval = undefined;
-        applyURLChange(await storage.removeDocument(session.projectId, url, confirmed));
-        return;
-      }
-      const confirmed = await confirmURLRemoval(entries.filter((entry) => entry.url === url));
-      if (!confirmed || session.resetting) return;
-      const next = lines.filter((line) => parseURLs(line).urls[0] !== url).join('\n');
-      const result = await storage.replaceProjectURLs(
+      const result = await (restore ? storage.restoreCorpusItem : storage.removeDocument)(
         session.projectId,
-        draft.urls,
-        next,
-        confirmed,
+        url,
       );
-      lastURLRemoval = confirmed.size
-        ? undefined
-        : { url, index, before: urls[index - 1], after: urls[index + 1] };
+      if (!restore) await urlList?.animateRemoval(result.removed);
       applyURLChange(result);
-    });
-  }
-  async function undoURLRemoval() {
-    const removed = lastURLRemoval;
-    if (!removed) return;
-    await documentWork(removed.url, async () => {
-      if (lastURLRemoval !== removed) return;
-      await flushWrites();
-      const { draft } = await storage.loadWorkspace(session.projectId);
-      const urls = parseURLs(draft.urls).urls;
-      if (!urls.includes(removed.url)) {
-        const lines = draft.urls ? draft.urls.split(/\r?\n/) : [];
-        const following = lines.findIndex(
-          (line) => parseURLs(line).urls[0] === removed.after && removed.after,
-        );
-        const preceding = lines.findIndex(
-          (line) => parseURLs(line).urls[0] === removed.before && removed.before,
-        );
-        const index =
-          following >= 0
-            ? following
-            : preceding >= 0
-              ? preceding + 1
-              : Math.min(removed.index, lines.length);
-        lines.splice(index, 0, removed.url);
-        applyURLChange(
-          await storage.replaceProjectURLs(session.projectId, draft.urls, lines.join('\n')),
-        );
-      }
-      lastURLRemoval = undefined;
-      updateControls();
     });
   }
   function revealAddedURLs(previous, next) {
@@ -557,9 +479,7 @@ export function initWorkspace({
       isCorpusExportSaved() ||
       !session.entries.length;
     ui.urls.disabled = !session.ready || exclusive || batch;
-    if (lastURLRemoval && parseURLs(ui.urls.value).urls.includes(lastURLRemoval.url))
-      lastURLRemoval = undefined;
-    urlList?.render(session.items, lastURLRemoval?.url);
+    urlList?.render(session.items);
     ui['project-language'].disabled = !session.ready || exclusive || batch || hasDocumentWork();
     ui['recheck-language'].disabled =
       !session.ready ||
@@ -611,7 +531,7 @@ export function initWorkspace({
   function renderDownloadProgress(remoteURL = '') {
     if (session.remoteDownloadURL !== remoteURL) {
       session.remoteDownloadURL = remoteURL;
-      urlList?.render(session.items, lastURLRemoval?.url);
+      urlList?.render(session.items);
     }
     const { total, hasHistory, downloaded, failed, active, localURL } = getDownloadView();
     const count = document.getElementById('download-list-count');
@@ -632,7 +552,7 @@ export function initWorkspace({
     ui['corpus-status'].textContent = documents.length
       ? `${documents.reduce((sum, entry) => sum + entry.doc.extraction.characters, 0).toLocaleString()} characters ready to export.`
       : '';
-    urlList?.render(session.items, lastURLRemoval?.url);
+    urlList?.render(session.items);
     renderExportGuidance();
     if (!isBatchActive() && /^Finished\./.test(ui.status.textContent))
       ui.status.textContent = completionMessage(false);

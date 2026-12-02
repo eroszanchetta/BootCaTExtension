@@ -37,12 +37,16 @@ function saveURLItems(tx, urls, { removePending = false, reorder = false, onSave
   entries.onsuccess = () => {
     const listed = new Set(urls);
     const kept = entries.result.filter(entry => {
-      if (!removePending || listed.has(entry.url) || entry.record.outcome !== 'pending') return true;
+      if (!removePending || entry.deleted || listed.has(entry.url) || entry.record.outcome !== 'pending') return true;
       docs.delete(entry.url);
       return false;
     });
     const previous = order.result?.urls || [];
-    const items = orderedCorpusItems(urls, kept, reorder ? [...urls, ...previous] : previous);
+    const hidden = new Set(kept.filter(item => item.deleted).map(item => item.url));
+    const remaining = [...urls, ...previous.filter(url => !listed.has(url) && !hidden.has(url))];
+    let index = 0;
+    const reordered = previous.map(url => hidden.has(url) ? url : remaining[index++]).filter(Boolean);
+    const items = orderedCorpusItems(urls, kept, reorder ? [...reordered, ...remaining.slice(index)] : previous);
     const existing = new Set(kept.map(entry => entry.url));
     for (const item of items) if (!existing.has(item.url)) docs.add(item);
     meta.put({ key: 'documentOrder', urls: items.map(item => item.url) });
@@ -102,7 +106,7 @@ export function loadWorkspace(projectId) {
       const order = results.documentOrder?.urls || parseURLs(results.draft?.urls || '').urls;
       results.items = orderedCorpusItems([], docs.result, order);
       // The separate document view still consumes attempted items during the UI transition.
-      results.entries = results.items.filter(item => item.record.outcome !== 'pending');
+      results.entries = results.items.filter(item => !item.deleted && item.record.outcome !== 'pending');
     };
     done(results);
   });
@@ -121,7 +125,7 @@ export function hasStoredPage(projectId, url) {
       const cursor = documents.result;
       if (!cursor || found) { finish(); return; }
       const entry = cursor.value;
-      if (entry.doc && ['downloaded', 'captured'].includes(entry.record.outcome) && !entry.record.processingIncomplete && [entry.url, entry.record.finalURL, entry.doc.url].some(value => canonical(value) === target)) {
+      if (!entry.deleted && entry.doc && ['downloaded', 'captured'].includes(entry.record.outcome) && !entry.record.processingIncomplete && [entry.url, entry.record.finalURL, entry.doc.url].some(value => canonical(value) === target)) {
         found = true; finish();
       } else cursor.continue();
     };
@@ -149,7 +153,14 @@ export function saveDraft(projectId, patch, { appendURLs } = {}) {
       if (changesURLs) {
         saveURLItems(tx, parseURLs(next.urls).urls, {
           removePending: true,
-          onSaved: items => done({ ...next, items }),
+          onSaved: items => {
+            const deleted = new Set(items.filter(item => item.deleted).map(item => item.url));
+            if (deleted.size) {
+              next.urls = next.urls.split(/\r?\n/).filter(line => !deleted.has(parseURLs(line).urls[0])).join('\n');
+              store.put(next);
+            }
+            done({ ...next, items });
+          },
         });
       } else done(next);
     };
@@ -163,7 +174,7 @@ export function includeSavedCapturesInURLList(projectId) {
       const current = draft.result;
       const listed = new Set(parseURLs(current.urls).urls);
       const captured = entries.result
-        .filter(entry => entry.doc && entry.record.outcome === 'captured' && !listed.has(entry.url))
+        .filter(entry => !entry.deleted && entry.doc && entry.record.outcome === 'captured' && !listed.has(entry.url))
         .sort((a, b) => a.listPosition - b.listPosition);
       if (captured.length) {
         current.urls = [current.urls.trimEnd(), ...captured.map(entry => entry.url)].filter(Boolean).join('\n');
@@ -197,6 +208,7 @@ export function saveDocument(projectId, record, document, original, { advance = 
     const documents = tx.objectStore('documents'), request = documents.get(record.url);
     request.onsuccess = () => {
       const previous = request.result;
+      if (previous?.deleted) { fail(new Error('Restore this item before saving a document.')); return; }
       if (previous?.doc?.editRevision > 0) { fail(new Error('This document has manual text edits. They were kept. Remove the document before replacing its original.')); return; }
       const entry = { url: record.url, record: { ...record }, doc, fileNames: [...(previous?.fileNames || []), record.filename], originalBytes: (previous?.originalBytes || 0) + blob.size };
       if (previous?.record && previous.record.outcome !== 'pending') entry.record.previousAttempt = previous.record;
@@ -229,6 +241,7 @@ export function saveFailure(projectId, record, { advance = true } = {}) {
   return projectTransaction(projectId, ['documents'], 'readwrite', (tx, done, fail) => {
     const documents = tx.objectStore('documents'), request = documents.get(record.url);
     request.onsuccess = () => {
+      if (request.result?.deleted) { fail(new Error('This item was deleted.')); return; }
       if (request.result?.doc?.editRevision > 0) { fail(new Error('This document has manual text edits. They were kept.')); return; }
       const entry = { url: record.url, record, doc: null, fileNames: request.result?.fileNames || [], originalBytes: request.result?.originalBytes || 0 };
       if (request.result?.record && request.result.record.outcome !== 'pending') entry.record.previousAttempt = request.result.record;
@@ -244,7 +257,7 @@ export function saveLanguageCheck(projectId, url, filename, languageCheck, { rev
     const store = tx.objectStore('documents'), request = store.get(url);
     request.onsuccess = () => {
       const entry = request.result;
-      if (!entry?.doc || entry.doc.filename !== filename || (revision !== undefined && (entry.doc.editRevision || 0) !== revision)) { fail(new Error('Document changed. Reopen its details and try again.')); return; }
+      if (!entry?.doc || entry.deleted || entry.doc.filename !== filename || (revision !== undefined && (entry.doc.editRevision || 0) !== revision)) { fail(new Error('Document changed. Reopen its details and try again.')); return; }
       entry.doc.extraction.languageCheck = languageCheck;
       saveOrderedEntry(tx, entry); done(entry);
     };
@@ -281,49 +294,43 @@ export function readDownloadTarget(projectId, url) {
     done(target);
   });
 }
-// Update the list and delete its removed documents in one transaction. Each
-// confirmed filename is checked again after the user responds to the dialog.
-export function replaceProjectURLs(projectId, expected, next, confirmed = new Map()) {
-  return updateProjectURLs(projectId, { expected, next, confirmed });
+export function replaceProjectURLs(projectId, expected, next) {
+  return updateProjectURLs(projectId, { expected, next });
 }
 
-export function removeDocument(projectId, url, confirmed) {
-  return updateProjectURLs(projectId, { url, confirmed });
+export function removeDocument(projectId, url) {
+  return updateProjectURLs(projectId, { url });
 }
 
-function updateProjectURLs(projectId, { url, expected, next, confirmed }) {
-  return projectTransaction(projectId, ['documents', 'files', 'texts', 'pages'], 'readwrite', (tx, done, fail) => {
+export function restoreCorpusItem(projectId, url) {
+  return updateProjectURLs(projectId, { url, restore: true });
+}
+
+function updateProjectURLs(projectId, { url, expected, next, restore = false }) {
+  return projectTransaction(projectId, ['documents', 'pages'], 'readwrite', (tx, done, fail) => {
     const meta = tx.objectStore('meta'), docs = tx.objectStore('documents');
-    const draft = meta.get('draft'), batch = meta.get('batch'), revision = meta.get('deleteRevision');
-    const entries = url ? docs.get(url) : docs.getAll();
+    const draft = meta.get('draft'), revision = meta.get('deleteRevision'), order = meta.get('documentOrder');
+    const entries = docs.getAll();
     entries.onsuccess = () => {
       const current = draft.result;
       if (!url && current.urls !== expected) {
         fail(new Error('The URL list changed. Reopen Edit URLs and try again.'));
         return;
       }
-      const kept = new Set(url ? [] : parseURLs(next).urls);
-      const removed = url ? [url] : parseURLs(expected).urls.filter(value => !kept.has(value));
-      const byURL = new Map((url ? [entries.result] : entries.result).filter(Boolean).map(entry => [entry.url, entry]));
-      if (confirmed && removed.some(value => {
-        const doc = byURL.get(value)?.doc;
-        return doc && confirmed.get(value) !== doc.filename;
-      })) {
-        fail(new Error('A saved document changed. Review the URL list and try again.'));
-        return;
-      }
-      const value = batch.result;
-      const aliases = new Set(removed);
+      const byURL = new Map(entries.result.map(entry => [entry.url, entry]));
+      const listed = parseURLs(current.urls).urls;
+      const nextURLs = url ? [] : parseURLs(next).urls;
+      const nextSet = new Set(nextURLs);
+      const removed = url ? (restore ? [] : [url]) : listed.filter(value => !nextSet.has(value));
+      const aliases = new Set();
       for (const target of removed) {
         const entry = byURL.get(target);
-        if (entry?.record.finalURL) aliases.add(entry.record.finalURL);
-        for (const name of entry?.fileNames || []) tx.objectStore('files').delete(name);
-        docs.delete(target);
-        tx.objectStore('texts').delete(target);
-        value.storedBytes = Math.max(0, value.storedBytes - (entry?.originalBytes || 0));
+        if (!entry || entry.deleted) continue;
+        docs.put({ ...entry, deleted: true });
+        aliases.add(target);
+        if (entry.record.finalURL) aliases.add(entry.record.finalURL);
       }
       if (aliases.size) {
-        // Filter for keys belonging to this removal, including redirect aliases.
         const version = (revision.result?.value || 0) + 1;
         meta.put({ key: 'deleteRevision', value: version });
         const keys = new Set([...aliases].map(deletionKey));
@@ -334,9 +341,23 @@ function updateProjectURLs(projectId, { url, expected, next, confirmed }) {
           if (keys.has(deletionKey(cursor.result.key))) pages.delete(cursor.result.key);
           cursor.result.continue();
         };
-        meta.put(value);
       }
-      current.urls = url ? current.urls.split(/\r?\n/).filter(line => parseURLs(line).urls[0] !== url).join('\n') : next;
+      if (!url || restore) {
+        const restored = url ? [url] : nextURLs;
+        for (const target of restored) {
+          const entry = byURL.get(target);
+          if (entry?.deleted) {
+            const { deleted, ...active } = entry;
+            docs.put(active);
+          }
+        }
+      }
+      if (restore && byURL.get(url)?.deleted) {
+        const active = new Set([...listed, url]);
+        current.urls = (order.result?.urls || [...active]).filter(value => active.has(value)).join('\n');
+      } else if (!restore) {
+        current.urls = url ? current.urls.split(/\r?\n/).filter(line => parseURLs(line).urls[0] !== url).join('\n') : next;
+      }
       meta.put(current);
       saveURLItems(tx, parseURLs(current.urls).urls, {
         reorder: !url,
@@ -377,7 +398,7 @@ export function saveEditedText(projectId, url, expected, text, extraction) {
     const documents = tx.objectStore('documents'), request = documents.get(url);
     request.onsuccess = () => {
       const entry = request.result;
-      if (!entry?.doc || entry.doc.filename !== expected.filename || (entry.doc.editRevision || 0) !== expected.revision) {
+      if (!entry?.doc || entry.deleted || entry.doc.filename !== expected.filename || (entry.doc.editRevision || 0) !== expected.revision) {
         fail(new Error('This document changed in another window. Your edits have not been saved. Copy them before closing, then reopen the document.')); return;
       }
       const texts = tx.objectStore('texts'), original = texts.get(url);

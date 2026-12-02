@@ -71,7 +71,23 @@ export function initProjectUI({ onReset, onRename, onSaveProject = async () => {
     if (revision === initialRevision) apply(reply.project);
     if (!changingProject && (!project || project?.nameConfirmed === false || (project?.nameConfirmed == null && project?.name === 'Untitled project'))) project ? showDialog('name') : showChooser();
   }).catch(error => { status.textContent = error.message; throw error; });
-  button.addEventListener('click', () => showDialog('new'));
+  let confirmingCreation = false;
+  button.addEventListener('click', async () => {
+    if (saving || changingProject || confirmingCreation || getBusy()) return;
+    if (!project) { showDialog('new'); return; }
+    const currentId = project.id;
+    confirmingCreation = true;
+    try {
+      const approved = await confirmReplacement({
+        title: 'Create a new project',
+        message: 'Creating a new project closes the current one. Save the current project if you want to reopen it later.',
+        confirmLabel: 'Create new Project',
+        destructive: true,
+      });
+      if (approved && !changingProject && project?.id === currentId) showDialog('new');
+    } catch (failure) { status.textContent = failure.message; }
+    finally { confirmingCreation = false; }
+  });
   function cancelCreation() {
     if (saving) return;
     dialog.close(); if (!project) showChooser();
@@ -95,19 +111,6 @@ export function initProjectUI({ onReset, onRename, onSaveProject = async () => {
     if (!value) { error.textContent = 'Enter a project name.'; dialogName.focus(); return; }
     let chosenLanguage;
     try { chosenLanguage = validateLanguage(mode === 'name' && project?.nameConfirmed === true ? project.language || 'none' : dialogLanguage.value); } catch (failure) { error.textContent = failure.message; dialogLanguage.focus(); return; }
-    if (mode === 'new' && project) {
-      // Close the naming dialog before opening our reusable confirmation modal.
-      // A cancelled replacement returns to the entered name and language.
-      saving++; dialog.close();
-      let approved = false;
-      try {
-        approved = await confirmReplacement({ title: 'Create a new project?', message: 'Creating a new project replaces the current one. Save the current project first if you want to keep it.', confirmLabel: 'Create new project', destructive: true });
-      } catch (failure) { error.textContent = failure.message; }
-      finally { saving--; }
-      if (changingProject || project?.id !== targetId) return;
-      if (!approved) { dialog.showModal(); dialogName.focus(); return; }
-    }
-    if (!dialog.open) dialog.showModal();
     saving++; dialogLanguage.disabled = true; submit.disabled = cancel.disabled = dialogName.disabled = closeBootCaT.disabled = true;
     name.disabled = button.disabled = true; error.textContent = '';
     try {

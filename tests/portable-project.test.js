@@ -96,3 +96,23 @@ test('portable projects preserve a manual no-results outcome without inventing U
     await assert.rejects(makeProjectArchive(snapshot),/invalid manual no-results/);
   } finally {delete globalThis.indexedDB;}
 });
+
+test('a project archive preserves deleted items and their edited text for restoration', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    const { project } = await projectFixture();
+    const url = 'https://example.test/';
+    await store.removeDocument(project.id, url);
+    const archive = await makeProjectArchive(await store.snapshotStoredProject(project));
+    const restored = restoredProjectSnapshot(await openProjectArchive(archive));
+    await store.replaceStoredProject(project.id, restored, restored.project);
+    const id = restored.project.id;
+    const before = await store.loadWorkspace(id);
+    assert.equal(before.items.find(item => item.url === url).deleted, true);
+    assert.ok(!before.entries.some(item => item.url === url));
+    await store.restoreCorpusItem(id, url);
+    const after = await store.loadWorkspace(id);
+    assert.equal(after.entries.find(item => item.url === url).doc.editRevision, 1);
+    assert.equal(await (await store.readText(id, url)).text(), 'edited text');
+  } finally { delete globalThis.indexedDB; }
+});

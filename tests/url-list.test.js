@@ -20,7 +20,7 @@ async function capture(url, filename, addToURLList = true) {
   );
 }
 
-test('URL replacement is atomic, requires current document confirmation, and fences stale work', async () => {
+test('URL replacement is atomic, retains deleted files and fences stale work', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
     await store.ensureStoredProject(project);
@@ -32,15 +32,16 @@ test('URL replacement is atomic, requires current document confirmation, and fen
       version,
     });
     const before = (await store.loadWorkspace(project)).draft.urls;
-    await assert.rejects(store.replaceProjectURLs(project, before, b), /saved document changed/);
-    await assert.rejects(
-      store.replaceProjectURLs(project, 'stale draft', b, new Map([[a, 'pages/one.html']])),
-      /URL list changed/,
-    );
+    await assert.rejects(store.replaceProjectURLs(project, 'stale draft', b), /URL list changed/);
     assert.ok(await store.readOriginal(project, 'pages/one.html'));
-    await store.replaceProjectURLs(project, before, b, new Map([[a, 'pages/one.html']]));
+    await store.replaceProjectURLs(project, before, b);
     assert.equal((await store.loadWorkspace(project)).draft.urls, b);
-    assert.equal(await store.readOriginal(project, 'pages/one.html'), null);
+    assert.equal(await (await store.readOriginal(project, 'pages/one.html')).text(), 'original');
+    assert.equal(
+      (await store.loadWorkspace(project)).items.find((item) => item.url === a).deleted,
+      true,
+    );
+    await assert.rejects(capture(a, 'pages/stale.html'), /Restore this item/);
     assert.equal((await listSavedPages()).length, 0);
     assert.ok((await store.readDownloadTarget(project, a)).deletedVersion > version);
     await assert.rejects(
@@ -50,15 +51,13 @@ test('URL replacement is atomic, requires current document confirmation, and fen
       }),
       /deleted while/,
     );
-    await store.replaceProjectURLs(project, b, [a, b].join('\n'));
-    assert.deepEqual(planDownloads([a, b], (await store.loadWorkspace(project)).entries).pending, [
-      a,
-      b,
-    ]);
-    await capture(a, 'pages/two.html');
-    assert.deepEqual(planDownloads([a, b], (await store.loadWorkspace(project)).entries).pending, [
-      b,
-    ]);
+    await store.restoreCorpusItem(project, a);
+    const restored = await store.loadWorkspace(project);
+    assert.deepEqual(
+      restored.items.map((item) => item.url),
+      [a, b],
+    );
+    assert.deepEqual(planDownloads([a, b], restored.entries).pending, [b]);
   } finally {
     delete globalThis.indexedDB;
   }

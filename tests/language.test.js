@@ -68,7 +68,7 @@ test('tab captures use the same language check while extraction failures stay ex
   const failure = { ...extracted(''), status: 'failed', included: false }; assert.deepEqual(await checkLanguage(failure, 'eng'), failure);
 });
 
-test('a document language correction updates review status, survives recheck and can return to automatic detection', async () => {
+test('confirming corpus language clears only the language warning and survives recheck', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
     const app = await workspace('correct-language', { language: 'ita', extractor: async () => extracted(english) });
@@ -76,21 +76,17 @@ test('a document language correction updates review status, survives recheck and
     await app.click('start');
     await app.openItem();
     assert.equal(app.get('preview-assessment-status').textContent, 'Needs review');
-    app.get('preview-language').value = 'ita';
-    app.get('preview-language').handlers.change();
-    await app.click('save-preview-language');
+    assert.equal(app.get('confirm-preview-language').hidden, false);
+    await app.click('confirm-preview-language');
+    assert.equal(app.get('confirm-preview-language').hidden, true);
     assert.equal(app.get('preview-assessment-status').textContent, 'Ready');
     assert.equal(app.get('preview-meta').textContent, '');
     await app.click('text-review-close');
     await app.click('recheck-language');
     const [item] = (await storage.loadWorkspace('correct-language')).items;
-    assert.equal(item.doc.extraction.languageCheck.manualLanguage, 'ita');
+    assert.equal(item.doc.extraction.languageCheck.confirmedLanguage, 'ita');
     assert.equal(item.doc.manualInterventions?.length ?? 0, 0);
     await app.openItem();
-    app.get('preview-language').value = '';
-    app.get('preview-language').handlers.change();
-    await app.click('save-preview-language');
-    assert.match(app.get('preview-meta').textContent, /Detected English/);
-    assert.equal(app.get('preview-assessment-status').textContent, 'Needs review');
+    assert.equal(app.get('confirm-preview-language').hidden, true);
   } finally { delete globalThis.indexedDB; }
 });

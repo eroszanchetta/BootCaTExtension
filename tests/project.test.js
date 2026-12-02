@@ -78,10 +78,12 @@ test('project dialog cancels without clearing, requires a name, and submits name
   notify({ project: { newValue: { ...project, name: 'Renamed in another window' } } }, 'local');
   assert.equal(get('project-name').value, 'Renamed in another window');
   await get('new-project').handlers.click();
-  assert.equal(get('project-dialog').open, true); assert.equal(get('project-dialog-cancel').disabled, false);
+  assert.equal(get('project-dialog').open, false, 'cancel the warning before opening the name form');
   assert.equal(requests.filter(item => item.type === 'new-project').length, 0);
-  get('project-dialog-cancel').handlers.click(); assert.equal(get('project-dialog').open, false);
+  confirm = true;
   await get('new-project').handlers.click();
+  assert.equal(get('project-dialog').open, true);
+  assert.equal(get('project-dialog-cancel').disabled, false);
   get('project-dialog-name').value = '   '; await get('project-form').handlers.submit({ preventDefault() {} });
   assert.match(get('project-dialog-error').textContent, /Enter a project name/);
   assert.equal(requests.filter(item => item.type === 'new-project').length, 0);
@@ -89,9 +91,6 @@ test('project dialog cancels without clearing, requires a name, and submits name
   assert.match(get('project-dialog-error').textContent, /Select a language/);
   get('project-dialog-language').value = 'none'; get('project-dialog-name').value = '  Fresh corpus  ';
   await get('project-form').handlers.submit({ preventDefault() {} });
-  assert.equal(requests.some(item => item.type === 'new-project'), false, 'replacement confirmation must precede deletion');
-  assert.equal(get('project-dialog').open, true);
-  confirm = true; await get('project-form').handlers.submit({ preventDefault() {} });
   assert.equal(requests.at(-1).type, 'new-project'); assert.equal(requests.at(-1).name, 'Fresh corpus'); assert.equal(requests.at(-1).language, 'none'); assert.equal(requests.at(-1).projectId, 'one');
   notify({ project: { newValue: { id: 'two', name: 'Untitled project' } } }, 'local');
   assert.equal(resets, 1); assert.ok(renamed >= 2);

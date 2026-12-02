@@ -192,7 +192,11 @@ export function createDownloadController(
             async () => {
               if (session.stopping || session.resetting) return;
               const target = await storage.readDownloadTarget(session.projectId, url);
-              if (target.deletedVersion > queueRevision || hasCompletedDownload(target.entry)) {
+              if (
+                target.entry?.deleted ||
+                target.deletedVersion > queueRevision ||
+                hasCompletedDownload(target.entry)
+              ) {
                 if (target.entry) remember(target.entry, { keepPreview: true });
                 return;
               }

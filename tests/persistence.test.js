@@ -42,8 +42,8 @@ test('PDF raw and formatted text persist as separate Blobs without bodies in met
   assert.ok(zip.includes(entry.doc.rawTextFilename)); assert.ok(zip.includes('Line one\nLine two'));
   assert.ok(zip.includes(entry.doc.textFilename)); assert.ok(zip.includes('Line one Line two'));
   await storage.removeDocument('raw', entry.url);
-  assert.equal(await storage.readRawText('raw', entry.url), null);
-  assert.equal(await storage.readText('raw', entry.url), null);
+  assert.equal(await (await storage.readRawText('raw', entry.url)).text(), 'Line one\nLine two');
+  assert.equal(await (await storage.readText('raw', entry.url)).text(), 'Line one Line two');
 });
 
 test('size-limit failures persist explicit download status without suggesting CAPTCHA recovery or saving originals', async () => {
@@ -76,8 +76,8 @@ test('originals and text persist separately; metadata has no body; deletion/rese
   assert.equal((await storage.loadWorkspace('one')).entries.length, 1);
   assert.equal(await storage.readText('one', 'https://different.test/'), null);
   await storage.removeDocument('one', url);
-  assert.equal(await storage.readOriginal('one', filename), null); assert.equal(await storage.readText('one', url), null);
-  loaded = await storage.loadWorkspace('one'); assert.equal(loaded.entries.length, 0); assert.equal(loaded.batch.storedBytes, 0); assert.equal(loaded.draft.urls, '');
+  assert.equal((await storage.readOriginal('one', filename)).size, 3); assert.ok(await storage.readText('one', url));
+  loaded = await storage.loadWorkspace('one'); assert.equal(loaded.entries.length, 0); assert.equal(loaded.batch.storedBytes, 3); assert.equal(loaded.draft.urls, '');
   await savePage({ url, id: 'queued', html: '<p>Pending</p>' });
   await storage.resetStoredProject('two');
   assert.equal((await readSavedPages()).length, 0);
@@ -97,9 +97,9 @@ test('workspace reload restores URLs, and records without eager text loads or un
   await reopened.click('start'); assert.equal(reopened.fetched.length, 0, 'completed pages must not download again');
   await reopened.openItem('https://example.org/b');
   assert.equal(reopened.get('preview-text').value, 'Downloaded corpus text');
-  const remove = () => reopened.removeItem(reopened.itemRow('https://example.org/b'));
-  reopened.setConfirm(false); await remove(); assert.equal(reopened.state().entries.length, 2);
-  reopened.setConfirm(true); await remove(); assert.equal(reopened.state().entries.length, 1);
+  reopened.setConfirm(false);
+  await reopened.click('preview-delete');
+  assert.equal(reopened.state().entries.length, 1);
   assert.equal(reopened.get('preview-text').value, '');
   assert.equal((await workspace('one')).itemRows().filter(row => row.children[0].children[0].dataset.status === 'ready').length, 1);
 });
@@ -204,7 +204,8 @@ test('pending document locks disable the affected row without blocking unrelated
   assert.equal(app.get('urls').disabled, false, 'unrelated inputs remain available');
   assert.equal(app.get('start').disabled, true);
   await deletion;
-  await app.input('urls', 'https://race.test/');
+  app.filterStatus('deleted');
+  await app.removeItem(app.itemRow());
   assert.equal((await storage.loadWorkspace('one')).draft.urls, 'https://race.test/');
 });
 
@@ -221,6 +222,7 @@ test('saved-page lookup covers downloads, imports, redirects and pending capture
     assert.equal(await storage.hasStoredPage('p', finalURL + '#fragment'), true);
     assert.equal(await storage.hasStoredPage('p', 'https://example.org/final?id=2'), false);
     await storage.removeDocument('p', url); assert.equal(await storage.hasStoredPage('p', finalURL), false);
+    await storage.restoreCorpusItem('p', url);
   }
   await savePage({ id: 'pending', url: url + '#capture', html: '<p>Queued</p>' });
   assert.equal(await storage.hasStoredPage('p', url), true);
@@ -287,6 +289,6 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
 import sys,io,zipfile
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  assert z.read('url_list.txt').decode().splitlines()==['https://manual.test/','https://unchecked.test/','https://manual-excluded.test/']
- assert 'https://included.test/' not in z.read('url_list_excluded.txt').decode().splitlines()
+ assert set(z.read('url_list_excluded.txt').decode().splitlines())=={'https://included.test/','https://failed.test/','https://pending.test/','https://bad-text.test/'}
 `], { input: Buffer.from(await app.archive().arrayBuffer()) });
 });

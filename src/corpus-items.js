@@ -69,6 +69,7 @@ export function cleanLegacyItem(item) {
 }
 
 export const corpusStatuses = {
+  deleted: { label: 'Deleted', icon: '×' },
   pending: { label: 'Pending', icon: '○' },
   processing: { label: 'Processing', icon: '◌' },
   failed: { label: 'Download failed', icon: '×', attention: true },
@@ -78,6 +79,7 @@ export const corpusStatuses = {
 };
 
 export function corpusItemStatus(item, processing = false) {
+  if (item.deleted) return 'deleted';
   if (processing) return 'processing';
   if (item.record?.outcome === 'error') return 'failed';
   if (!item.doc || (item.record?.processingIncomplete && !item.doc.editRevision)) return 'pending';
@@ -92,6 +94,7 @@ export function filterCorpusItems(items, urlFilter, statusFilter, isProcessing) 
   return items.filter(item => {
     if (!item.url.toLowerCase().includes(query)) return false;
     const status = corpusItemStatus(item, isProcessing(item.url));
+    if (status === 'deleted') return statusFilter === 'deleted';
     return !statusFilter || status === statusFilter
       || (statusFilter === 'attention' && corpusStatuses[status].attention);
   });

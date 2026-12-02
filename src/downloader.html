@@ -133,11 +133,11 @@
       <input id="import-document-picker" type="file" aria-label="Choose a downloaded file for the selected item" hidden>
       <div id="document-import-feedback" class="recovery-feedback" hidden><p id="document-import-status" role="status" aria-live="polite"></p><button id="show-imported-document" type="button" class="secondary" hidden>Show document</button></div>
       <input id="urls" type="hidden" disabled>
-      <div class="actions"><button id="edit-urls" type="button" class="secondary" disabled>Edit URLs</button><button id="undo-url-removal" type="button" class="secondary url-icon-button" aria-label="Undo URL removal" title="Undo URL removal" disabled><img src="icons/red_undo.svg" width="20" height="20" alt=""></button></div>
+      <div class="actions"><button id="edit-urls" type="button" class="secondary" disabled>Edit URLs</button></div>
       <div class="corpus-item-filters">
         <label>Filter by URL <input id="corpus-url-filter" type="search"></label>
         <label>Status <select id="corpus-status-filter">
-          <option value="">All statuses</option><option value="attention">Needs attention</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="failed">Download failed</option><option value="extraction">Text unavailable</option><option value="review">Needs review</option><option value="ready">Ready</option>
+          <option value="">All statuses</option><option value="attention">Needs attention</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="failed">Download failed</option><option value="extraction">Text unavailable</option><option value="review">Needs review</option><option value="ready">Ready</option><option value="deleted">Deleted</option>
         </select></label>
         <span id="urls-counter" role="status" aria-live="polite"></span>
       </div>
@@ -167,7 +167,7 @@
     <a id="preview-source" class="hint" target="_blank" rel="noopener noreferrer"></a>
     <strong id="preview-assessment-status"></strong>
     <p id="preview-meta"></p>
-    <div id="preview-language-controls" class="actions" hidden><label>Document language <select id="preview-language"></select></label><button id="save-preview-language" type="button" class="secondary">Apply language</button></div>
+    <div class="actions"><button id="confirm-preview-language" type="button" class="secondary" hidden>Confirm corpus language</button><button id="preview-delete" type="button" class="secondary" hidden>Delete item</button></div>
     <div class="actions item-recovery-actions"><button id="item-retry" type="button" class="secondary" hidden>Retry download</button><button id="item-import" type="button" class="secondary import-document-button" hidden>Import downloaded file</button></div>
     <label class="sr-only" for="preview-text">Corpus text</label>
     <textarea id="preview-text" readonly spellcheck="false" aria-describedby="text-review-status"></textarea>
@@ -226,7 +226,7 @@
     <form method="dialog"><h2 id="project-replace-title">Replace current project?</h2>
     <p id="project-replace-message"></p>
     <p id="project-replace-status" class="hint" role="status" aria-live="polite"></p>
-    <div class="actions"><button value="cancel" class="secondary" autofocus>Cancel</button><button id="project-replace-save" type="button" class="secondary">Save Project first</button><button id="project-replace-continue" value="confirm" class="danger">Continue</button></div></form>
+    <div class="actions"><button id="project-replace-continue" value="confirm" class="danger">Continue</button><button id="project-replace-save" type="button" class="secondary">Save Current Project</button><button value="cancel" class="secondary" autofocus>Cancel</button></div></form>
   </dialog>
   <dialog id="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
     <form method="dialog">

@@ -12,7 +12,7 @@ function detectedLanguage(check) {
   return languageName(check.detected);
 }
 function metadataRows(projectedEntries) {
-  return projectedEntries.filter(entry => hasUsableText(entry.doc))
+  return projectedEntries.filter(entry => !entry.deleted && hasUsableText(entry.doc))
     .map(({ doc, url }) => ({ filename: doc.textFilename.replace(/^corpus\//, ''), url,
       characters: Number.isSafeInteger(doc.extraction.characters) && doc.extraction.characters >= 0 ? doc.extraction.characters : null,
       language: detectedLanguage(doc.extraction.languageCheck) }))

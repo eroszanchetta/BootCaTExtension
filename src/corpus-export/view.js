@@ -24,7 +24,7 @@ export function prepareCorpusExportView(
   readers,
 ) {
   const source = structuredClone({
-    entries: workspace.entries,
+    entries: workspace.entries.filter((entry) => !entry.deleted),
     draft: workspace.draft,
     batch: workspace.batch,
     project,
@@ -80,6 +80,6 @@ export function prepareCorpusExportView(
     documents,
     report: prepareCorpusReport(source.entries),
     urlList: corpusURLList(source.entries),
-    excludedURLs: excludedURLList(source.entries, source.draft.urls),
+    excludedURLs: excludedURLList(workspace.items || workspace.entries, source.draft.urls),
   };
 }

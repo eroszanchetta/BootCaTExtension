@@ -69,7 +69,8 @@ test('the IndexedDB upgrade materializes pending items and preserves excluded ed
     const newURL = 'https://example.test/next';
     await store.replaceProjectURLs(project.id, first.draft.urls, [failed, newURL].join('\n'));
     const snapshot = await store.snapshotStoredProject(project);
-    assert.deepEqual(snapshot.stores.documents.map(item => item.url).sort(), [captured, failed, newURL]);
+    assert.equal(snapshot.stores.documents.find(item => item.url === pending).deleted, true);
+    assert.deepEqual(snapshot.stores.documents.map(item => item.url).sort(), [captured, failed, pending, newURL]);
   } finally { delete globalThis.indexedDB; }
 });
 
