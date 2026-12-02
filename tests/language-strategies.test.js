@@ -30,7 +30,7 @@ test('native detection keeps the exact policy-1 sample positions, minimum letter
 test('native mismatches and unreliable results are never replaced by a more agreeable franc result', async () => {
   for (const [reliable, outcome] of [[true,'mismatch'],[false,'uncertain']]) {
     const e = await checkLanguage(extracted(prose),'eng',{strategy:'native-franc',browserInfo,api:native({isReliable:reliable,languages:[{language:'fr',percentage:90},{language:'en',percentage:10}]})});
-    assert.equal(e.languageCheck.outcome,outcome); assert.equal(e.languageCheck.detector.id,'native'); assert.equal(e.included,false);
+    assert.equal(e.languageCheck.outcome,outcome); assert.equal(e.languageCheck.detector.id,'native');
     assert.equal(e.languageCheck.fallbackReason,undefined); assert.equal(e.languageCheck.samples[0].native.languages[0].percentage,90);
     assert.deepEqual(e.languageCheck.browser,browserInfo);
   }
@@ -89,7 +89,7 @@ test('legacy projects retain franc, strategy changes preserve assessments until 
     await storage.saveCorpusOptions(project.id,{languageDetector:'native'},0);
     assert.deepEqual((await storage.loadWorkspace(project.id)).entries[0].doc.extraction.languageCheck,before);
     const checked=await checkLanguage(extracted(prose),'eng',{strategy:'native',api:native(),browserInfo});
-    await storage.saveLanguageCheck(project.id,url,filename,checked.languageCheck,checked.included,{manualRecheck:true});
+    await storage.saveLanguageCheck(project.id,url,filename,checked.languageCheck,{manualRecheck:true});
     const file=await makeProjectArchive(await storage.snapshotStoredProject(project));
     const restored=restoredProjectSnapshot(await openProjectArchive(file));
     await storage.replaceStoredProject(project.id,restored,restored.project);

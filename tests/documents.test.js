@@ -69,7 +69,7 @@ test('PDF cleanup applies to the assembled document including non-dot page bound
 
 test('textless and malformed PDFs produce no included corpus text', async () => {
   const empty = await extractDownloadedDocument(pdfFixture({ empty: true }), 'application/pdf', options);
-  assert.equal(empty.status, 'failed'); assert.equal(empty.included, false); assert.match(empty.warnings.join(' '), /OCR/);
+  assert.equal(empty.status, 'failed'); assert.match(empty.warnings.join(' '), /OCR/);
   const invalid = await extractDownloadedDocument(new TextEncoder().encode('%PDF-1.4\nBroken'), 'application/pdf', options);
   assert.equal(invalid.status, 'failed'); assert.equal(invalid.text, '');
 });
@@ -112,7 +112,7 @@ test('DOCX failures keep originals and exclude partial text: bad ZIP, excessive 
   const candidates = [new Uint8Array([1, 2, 3]), declaredSize(await tiny(), XML_LIMIT + 1), declaredSize(await tiny(), ZIP_LIMIT + 1), await docx([{ name: 'word/document.xml', data: '<!DOCTYPE x [<!ENTITY e "bad">]>' + wordXML }]), await docx([{ name: 'word/document.xml', data: '<broken>' }])];
   for (const bytes of candidates) {
     const result = await extractDownloadedDocument(bytes, DOCX_MIME, options);
-    assert.equal(result.status, 'failed'); assert.equal(result.included, false); assert.equal(result.text, '');
+    assert.equal(result.status, 'failed'); assert.equal(result.text, '');
     assert.ok(result.warnings.includes('Original file retained.'));
   }
 });
@@ -142,7 +142,7 @@ test('cancelled extraction and protected PDFs report a useful failure without in
   assert.equal(cancelled.status, 'failed'); assert.match(cancelled.warnings.join(' '), /cancelled/);
   const password = Object.assign(new Error('Password required'), { name: 'PasswordException' });
   const protectedResult = await extractDownloadedDocument(pdfFixture(), 'application/pdf', { loadPDF: async () => ({ version: PDFJS_VERSION, getDocument: () => ({ promise: Promise.reject(password), destroy: async () => {} }) }) });
-  assert.equal(protectedResult.included, false); assert.match(protectedResult.warnings.join(' '), /Password-protected PDF/);
+  assert.match(protectedResult.warnings.join(' '), /Password-protected PDF/);
 });
 
 test('PDF spacing preserves adjacent glyph fragments and Unicode; only visible gaps add spaces', () => {

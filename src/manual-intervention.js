@@ -3,10 +3,7 @@ const labels = {
   'file-import': 'Imported file',
   'manual-text': 'Text supplied manually',
   'text-edit': 'Text edited manually',
-  'length-override': 'Length warning accepted',
-  'language-override': 'Language warning accepted',
   'language-recheck': 'Language rechecked',
-  'inclusion-change': 'Inclusion changed manually',
 };
 export function manualActions(entry) {
   const actions = new Set(
@@ -20,7 +17,6 @@ export function manualActions(entry) {
   }
   if (entry.doc?.extraction?.recovery) actions.add('manual-text');
   else if (entry.doc?.editRevision > 0) actions.add('text-edit');
-  if (entry.doc?.extraction?.languageCheck?.accepted) actions.add('language-override');
   return [...actions];
 }
 export function updateManualIndicator(indicator, entry) {

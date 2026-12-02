@@ -1,40 +1,57 @@
 import { INITIAL_LANGUAGE_DETECTOR } from './language-strategies.js';
 import { validateCorpusOptions } from './corpus-options.js';
-import { applyCorpusFilters, setInclusionChoice, acceptDocumentWarnings, inheritDocumentDecisions } from './document-assessment.js';
+import { applyCorpusFilters } from './document-assessment.js';
 import { manualActions } from './manual-intervention.js';
 import { LEGACY_SEARCH_ENGINE } from './search-engine-options.js';
 import { DEFAULT_EXCLUDED_SITES } from './search-filters.js';
 import { transaction, STORES } from './storage-db.js';
 import { parseURLs } from './core.js';
+import { orderedCorpusItems, cleanLegacyExtraction } from './corpus-items.js';
 const initialDraft = (defaults = {}) => ({ key: 'draft', urls: '', query: '', engine: defaults.engine ?? LEGACY_SEARCH_ENGINE, ...validateCorpusOptions({ ...defaults, languageDetector: defaults.languageDetector ?? INITIAL_LANGUAGE_DETECTOR }), optionsRevision: 0, seenCollections: [], seeds: '', tupleLength: '3', tupleCount: '10', tuples: '', preparedQueries: [], preparedQueryBases: null, preparedFilters: null, searchFileType: '', searchSite: '', excludedSites: (defaults.excludedSites ?? DEFAULT_EXCLUDED_SITES).join('\n') });
 const initialBatch = () => ({ key: 'batch', startedAt: null, state: 'idle', processed: 0, total: 0, nextFileIndex: 0, storedBytes: 0, lastStatus: 'Ready when you are.' });
-// Reserve the whole URL list before the first result, so completion/recovery
-// timing cannot change document order. Later URLs always follow existing ones.
-function documentURLs(draft, entries, order) {
-  return [...new Set([...(order?.urls || []), ...parseURLs(draft?.urls || '').urls, ...entries.map(entry => entry.url)])];
-}
 function saveOrderedEntry(tx, entry) {
   const meta = tx.objectStore('meta'), documents = tx.objectStore('documents');
-  const draft = meta.get('draft');
-  draft.onsuccess = () => {
-    if (entry.doc) entry.doc.extraction = applyCorpusFilters(entry.doc.extraction, validateCorpusOptions(draft.result));
-    const order = meta.get('documentOrder');
-    order.onsuccess = () => {
-      const position = order.result?.urls.indexOf(entry.url) ?? -1;
-      if (position >= 0) { entry.listPosition = position; documents.put(entry); return; }
-      const save = entries => {
-        const urls = documentURLs(draft.result, [...entries, entry], order.result);
-        entry.listPosition = urls.indexOf(entry.url);
-        documents.put(entry); meta.put({ key: 'documentOrder', urls });
-      };
-      if (order.result) save([]);
-      else { const existing = documents.getAll(); existing.onsuccess = () => save(existing.result); }
+  const draft = meta.get('draft'), order = meta.get('documentOrder');
+  order.onsuccess = () => {
+    if (entry.doc) entry.doc.extraction = applyCorpusFilters(cleanLegacyExtraction(entry.doc.extraction), validateCorpusOptions(draft.result));
+    const save = urls => {
+      if (!urls.includes(entry.url)) urls.push(entry.url);
+      if (!order.result || urls.length !== order.result.urls.length)
+        meta.put({ key: 'documentOrder', urls });
+      entry.listPosition = urls.indexOf(entry.url);
+      documents.put(entry);
     };
+    if (order.result) save([...order.result.urls]);
+    else {
+      const existing = documents.getAll();
+      existing.onsuccess = () => save(orderedCorpusItems(
+        parseURLs(draft.result?.urls || '').urls, existing.result,
+      ).map(item => item.url));
+    }
+  };
+}
+
+function saveURLItems(tx, urls, { removePending = false, reorder = false, onSaved } = {}) {
+  const docs = tx.objectStore('documents'), meta = tx.objectStore('meta');
+  const order = meta.get('documentOrder'), entries = docs.getAll();
+  entries.onsuccess = () => {
+    const listed = new Set(urls);
+    const kept = entries.result.filter(entry => {
+      if (!removePending || listed.has(entry.url) || entry.record.outcome !== 'pending') return true;
+      docs.delete(entry.url);
+      return false;
+    });
+    const previous = order.result?.urls || [];
+    const items = orderedCorpusItems(urls, kept, reorder ? [...urls, ...previous] : previous);
+    const existing = new Set(kept.map(entry => entry.url));
+    for (const item of items) if (!existing.has(item.url)) docs.add(item);
+    meta.put({ key: 'documentOrder', urls: items.map(item => item.url) });
+    onSaved?.(items);
   };
 }
 function seed(tx, projectId, defaults, project) {
   const store = tx.objectStore('meta');
-  store.put({ key: 'active', projectId, ...(project ? { project } : {}) }); store.put(initialDraft(defaults)); store.put(initialBatch()); store.put({ key: 'searches', collections: [] });
+  store.put({ key: 'active', projectId, ...(project ? { project } : {}) }); store.put(initialDraft(defaults)); store.put(initialBatch()); store.put({ key: 'searches', collections: [] }); store.put({ key: 'documentOrder', urls: [] });
 }
 export function ensureStoredProject(projectId, defaults) {
   if (!projectId) throw new Error('Project identity is missing. Reopen BootCaT.');
@@ -82,8 +99,10 @@ export function loadWorkspace(projectId) {
     }
     const docs = tx.objectStore('documents').getAll();
     docs.onsuccess = () => {
-      const positions = new Map(documentURLs(results.draft, docs.result, results.documentOrder).map((url, index) => [url, index]));
-      results.entries = docs.result.map(entry => ({ ...entry, listPosition: positions.get(entry.url) })).sort((a, b) => a.listPosition - b.listPosition);
+      const order = results.documentOrder?.urls || parseURLs(results.draft?.urls || '').urls;
+      results.items = orderedCorpusItems([], docs.result, order);
+      // The separate document view still consumes attempted items during the UI transition.
+      results.entries = results.items.filter(item => item.record.outcome !== 'pending');
     };
     done(results);
   });
@@ -115,7 +134,8 @@ export function hasStoredPage(projectId, url) {
   });
 }
 export function saveDraft(projectId, patch, { appendURLs } = {}) {
-  return projectTransaction(projectId, [], 'readwrite', (tx, done) => {
+  const changesURLs = Object.hasOwn(patch, 'urls') || !!appendURLs;
+  return projectTransaction(projectId, changesURLs ? ['documents'] : [], 'readwrite', (tx, done) => {
     const store = tx.objectStore('meta'), request = store.get('draft');
     request.onsuccess = () => {
       const next = { ...request.result };
@@ -126,7 +146,12 @@ export function saveDraft(projectId, patch, { appendURLs } = {}) {
           .filter(Boolean).join('\n');
       }
       store.put(next);
-      done(next);
+      if (changesURLs) {
+        saveURLItems(tx, parseURLs(next.urls).urls, {
+          removePending: true,
+          onSaved: items => done({ ...next, items }),
+        });
+      } else done(next);
     };
   });
 }
@@ -174,9 +199,8 @@ export function saveDocument(projectId, record, document, original, { advance = 
       const previous = request.result;
       if (previous?.doc?.editRevision > 0) { fail(new Error('This document has manual text edits. They were kept. Remove the document before replacing its original.')); return; }
       const entry = { url: record.url, record: { ...record }, doc, fileNames: [...(previous?.fileNames || []), record.filename], originalBytes: (previous?.originalBytes || 0) + blob.size };
-      if (previous?.record) entry.record.previousAttempt = previous.record;
+      if (previous?.record && previous.record.outcome !== 'pending') entry.record.previousAttempt = previous.record;
       entry.doc.manualInterventions = [...new Set([...manualActions(previous || {}), ...manualActions(entry)])];
-      entry.doc.extraction = inheritDocumentDecisions(entry.doc.extraction, previous?.doc?.extraction);
       saveOrderedEntry(tx, entry);
       tx.objectStore('files').add({ name: record.filename, blob });
       const textBlob = new Blob([text || ''], { type: 'text/plain;charset=utf-8' });
@@ -207,50 +231,22 @@ export function saveFailure(projectId, record, { advance = true } = {}) {
     request.onsuccess = () => {
       if (request.result?.doc?.editRevision > 0) { fail(new Error('This document has manual text edits. They were kept.')); return; }
       const entry = { url: record.url, record, doc: null, fileNames: request.result?.fileNames || [], originalBytes: request.result?.originalBytes || 0 };
-      if (request.result?.record) entry.record.previousAttempt = request.result.record;
+      if (request.result?.record && request.result.record.outcome !== 'pending') entry.record.previousAttempt = request.result.record;
       saveOrderedEntry(tx, entry); done(entry);
       const meta = tx.objectStore('meta'), batch = meta.get('batch');
       batch.onsuccess = () => { const value = batch.result; if (advance) value.processed++; meta.put(value); };
     };
   });
 }
-export function setIncluded(projectId, url, included) {
-  return projectTransaction(projectId, ['documents'], 'readwrite', (tx, done, fail) => {
-    const store = tx.objectStore('documents'), request = store.get(url);
-    request.onsuccess = () => {
-      if (!request.result?.doc) { fail(new Error('Document not found')); return; }
-      const entry = request.result;
-      const next = setInclusionChoice(entry.doc.extraction, included);
-      if (next.included !== entry.doc.extraction.included) entry.doc.manualInterventions = [...new Set([...manualActions(entry), 'inclusion-change'])];
-      entry.doc.extraction = next;
-      saveOrderedEntry(tx, entry);
-    };
-  });
-}
 // Compare the original filename to avoid attaching a result to a replaced document.
-export function saveLanguageCheck(projectId, url, filename, languageCheck, included, { manualRecheck = false } = {}) {
+export function saveLanguageCheck(projectId, url, filename, languageCheck, { manualRecheck = false } = {}) {
   return projectTransaction(projectId, ['documents'], 'readwrite', (tx, done, fail) => {
     const store = tx.objectStore('documents'), request = store.get(url);
     request.onsuccess = () => {
       const entry = request.result;
       if (!entry?.doc || entry.doc.filename !== filename) { fail(new Error('Document changed. Recheck its language again.')); return; }
       if (manualRecheck) entry.doc.manualInterventions = [...new Set([...manualActions(entry), 'language-recheck'])];
-      if (languageCheck?.accepted) entry.doc.manualInterventions = [...new Set([...manualActions(entry), 'language-override'])];
       entry.doc.extraction.languageCheck = languageCheck;
-      entry.doc.extraction.included = entry.doc.extraction.status === 'ok' && included;
-      saveOrderedEntry(tx, entry); done(entry);
-    };
-  });
-}
-export function acceptDocumentIssues(projectId, url) {
-  return projectTransaction(projectId, ['documents'], 'readwrite', (tx, done, fail) => {
-    const request = tx.objectStore('documents').get(url);
-    request.onsuccess = () => {
-      const entry = request.result, e = entry?.doc?.extraction;
-      if (!e || e.status !== 'ok') { fail(new Error('Document changed. Reopen its details.')); return; }
-      const actions = manualActions(entry), accepted = acceptDocumentWarnings(e);
-      entry.doc.extraction = accepted.extraction;
-      entry.doc.manualInterventions = [...new Set([...actions, ...accepted.manualActions])];
       saveOrderedEntry(tx, entry); done(entry);
     };
   });
@@ -292,8 +288,8 @@ export function replaceProjectURLs(projectId, expected, next, confirmed = new Ma
   return updateProjectURLs(projectId, { expected, next, confirmed });
 }
 
-export function removeDocument(projectId, url) {
-  return updateProjectURLs(projectId, { url });
+export function removeDocument(projectId, url, confirmed) {
+  return updateProjectURLs(projectId, { url, confirmed });
 }
 
 function updateProjectURLs(projectId, { url, expected, next, confirmed }) {
@@ -343,7 +339,10 @@ function updateProjectURLs(projectId, { url, expected, next, confirmed }) {
       }
       current.urls = url ? current.urls.split(/\r?\n/).filter(line => parseURLs(line).urls[0] !== url).join('\n') : next;
       meta.put(current);
-      done({ urls: current.urls, removed });
+      saveURLItems(tx, parseURLs(current.urls).urls, {
+        reorder: !url,
+        onSaved: items => done({ urls: current.urls, removed, items }),
+      });
     };
   });
 }

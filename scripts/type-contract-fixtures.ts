@@ -9,8 +9,8 @@ import type {
 import google from '../src/search-engines/google.js';
 import { RESPONSE_FORMATS } from '../src/document-formats/registry.js';
 import { prepareCorpusExportView } from '../src/corpus-export/view.js';
-import { isIncludedDocument } from '../src/corpus-selection.js';
-const extraction: ExtractionResult = { status: 'ok', included: true, characters: 1, warnings: [] };
+import { hasUsableText } from '../src/corpus-selection.js';
+const extraction: ExtractionResult = { status: 'ok', characters: 1, warnings: [] };
 const doc: CorpusDocument = {
   url: 'https://example.org/',
   filename: 'pages/0.html',
@@ -23,11 +23,9 @@ const entry: DocumentEntry = {
   doc,
   fileNames: [doc.filename],
 };
-isIncludedDocument(doc);
+hasUsableText(doc);
 // @ts-expect-error An invalid extraction state must not reach persistence/export.
 const wrongStatus: ExtractionResult = { ...extraction, status: 'success' };
-// @ts-expect-error Inclusion is an explicit saved boolean, not truthy text.
-const wrongSelection: ExtractionResult = { ...extraction, included: 'true' };
 const progress: DownloadFeedbackMessage = {
   type: 'download-feedback-progress',
   projectId: 'p',
@@ -64,4 +62,4 @@ prepareCorpusExportView(input, {
   readOriginalText: async () => null,
   readRawText: async () => null,
 });
-void [wrongStatus, wrongSelection, wrongCounter];
+void [wrongStatus, wrongCounter];

@@ -56,7 +56,7 @@ export function initSearchUI({ isRunning, seenCollectionIds = [], onChange = () 
     try {
       const reply = await ext.runtime.sendMessage({ type: 'accept-collected-results', projectId: getProjectId() });
       if (!reply?.ok) throw new Error(reply?.error || 'Could not keep the collected URLs.');
-      openWorkspaceSection('review-section'); openWorkspaceSection('urls-section', { scroll: true });
+      openWorkspaceSection('review-section', { scroll: true });
     } catch (error) { status.textContent = error.message; }
   });
   el('review-search-tabs').addEventListener('click', async () => {

@@ -19,7 +19,7 @@ test('stale or unversioned PDF modules fail closed before parsing document bytes
       loadPDF: async () => ({ version, getDocument() { parsed = true; throw new Error('Must never parse with a mismatched library'); } })
     });
     assert.equal(parsed, false);
-    assert.equal(result.status, 'failed'); assert.equal(result.included, false);
+    assert.equal(result.status, 'failed');
     assert.equal(result.text, ''); assert.match(result.warnings.join(' '), /version mismatch/);
   }
 });

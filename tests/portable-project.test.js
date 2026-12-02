@@ -19,7 +19,7 @@ async function projectFixture() {
   await store.saveBatch(project.id, { state: 'running', nextFileIndex: 5 }, [{ id: 'search', engine: 'google', query: 'one two', pageURL: 'https://google.com/search?q=one', unresolved: 0, results: [{ url, title: 'Title', positionOnPage: 1 }] }]);
   return store.snapshotStoredProject(project);
 }
-test('portable project round trip preserves every store, text baseline, exclusion, failure and pending capture, including ZIP64', async () => {
+test('portable project round trip preserves every store, text baseline, failure and pending capture, including ZIP64', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
     const snapshot = await projectFixture();
@@ -42,7 +42,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
       assert.equal(await (await store.readOriginalText(restored.project.id, 'https://example.test/')).text(), 'original');
       assert.equal(await (await store.readRawText(restored.project.id, 'https://example.test/')).text(), 'raw PDF');
       const loaded = await store.loadWorkspace(restored.project.id);
-      assert.equal(loaded.entries.length, 2); assert.equal(loaded.entries.find(e => e.doc)?.doc.extraction.included, false);
+      assert.equal(loaded.entries.length, 2); assert.equal(loaded.entries.find(e => e.doc)?.doc.extraction.included, undefined);
       assert.equal(loaded.draft.preparedQueries[0], 'one two'); assert.equal(loaded.searches.collections[0].results[0].title, 'Title');
       const imported = await store.snapshotStoredProject(restored.project);
       assert.equal(imported.stores.pages[0].html, '<p>pending original</p>');

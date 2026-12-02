@@ -5,15 +5,15 @@ import { corpusFingerprint } from '../src/export-state.js';
 import * as storage from '../src/project-store.js';
 import { workspace } from './helpers/workspace.js';
 
-test('export identity covers project settings, lists, review choices and search provenance, but not its own receipt', async () => {
-  const saved = { draft: { seeds: 'energy', tuples: 'energy storage', urls: 'https://example.org/' }, batch: { state: 'idle' }, entries: [{ doc: { filename: 'pages/1.html', extraction: { included: true } } }] };
+test('export identity covers project settings, lists, document metadata and search provenance, but not its own receipt', async () => {
+  const saved = { draft: { seeds: 'energy', tuples: 'energy storage', urls: 'https://example.org/' }, batch: { state: 'idle' }, entries: [{ doc: { filename: 'pages/1.html', extraction: { status: 'ok' } } }] };
   const project = { id: 'p', name: 'Corpus', language: 'none' }, collections = [{ query: 'energy', results: [] }];
   const first = await corpusFingerprint(saved, project, collections);
   assert.equal(await corpusFingerprint(saved, { language: project.language, name: project.name, id: project.id }, collections), first);
   assert.equal(await corpusFingerprint({ ...saved, corpusExport: { fingerprint: first } }, project, collections), first);
   for (const key of ['seeds', 'tuples', 'urls']) assert.notEqual(await corpusFingerprint({ ...saved, draft: { ...saved.draft, [key]: 'edited' } }, project, collections), first);
   for (const key of ['name', 'language']) assert.notEqual(await corpusFingerprint(saved, { ...project, [key]: 'changed' }, collections), first);
-  assert.notEqual(await corpusFingerprint({ ...saved, entries: [{ doc: { filename: 'pages/1.html', extraction: { included: false } } }] }, project, collections), first);
+  assert.notEqual(await corpusFingerprint({ ...saved, entries: [{ doc: { filename: 'pages/1.html', extraction: { status: 'failed' } } }] }, project, collections), first);
   assert.notEqual(await corpusFingerprint(saved, project, []), first);
 });
 
@@ -30,14 +30,14 @@ test('saving once disables duplicate downloads across focus and reload; edits an
     await app.click('export'); assert.equal(app.downloads(), 1);
     await otherWindow.click('export'); assert.equal(otherWindow.downloads(), 0, 'a stale second window must not repeat the saved download');
     await app.focus(); assert.equal(app.get('export').disabled, true);
-    await app.get('results').children[0].children[2].children[1].handlers.click();
+    await app.openItem();
     assert.equal(app.get('export').disabled, true, 'previewing is not a project edit');
     const reopened = await workspace('saved');
     assert.equal(reopened.get('export').disabled, true); assert.match(reopened.get('export-status').textContent, /Corpus saved/);
     await reopened.input('urls', 'https://example.org/\nhttps://new.test/');
     assert.equal(reopened.get('export').disabled, false); assert.match(reopened.get('export-status').textContent, /Project changed/);
     await reopened.click('export'); assert.equal(reopened.downloads(), 1); assert.equal(reopened.get('export').disabled, true);
-    await storage.setIncluded('saved', 'https://example.org/', false);
+    await storage.saveDraft('saved', { seeds: 'updated seeds' });
     await reopened.focus(); assert.equal(reopened.get('export').disabled, false);
     await reopened.click('export'); assert.equal(reopened.downloads(), 2);
     const receipt = (await storage.loadWorkspace('saved')).corpusExport;

@@ -1,16 +1,15 @@
-import { queueWorkspaceReveal } from './ui-effects.js';
 import { planDownloads } from './download-plan.js';
 import { presentOperationFeedback, recoveredTextOutcome } from './operation-feedback.js';
-import { needsAttention, resolutionMessage } from './document-assessment.js';
-import { updateManualIndicator } from './manual-intervention.js';
-import { bindImportFileDrop, guardFileDropNavigation } from './import-file-drop.js';
+import { resolutionMessage } from './document-assessment.js';
+import { guardFileDropNavigation } from './import-file-drop.js';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, readSettings } from './settings.js';
 import { createProjectWork, createExtractionQueue } from './project-work.js';
 import { checkLanguage } from './language-detection.js';
 import { readPDFFile } from './pdf-recovery.js';
 import { readImportedDocument } from './document-formats.js';
 import { parseURLs, urlListWarning } from './core.js';
-import { createDocumentRenderer } from './document-renderer.js';
+import { needsAttention } from './corpus-items.js';
+import { hasUsableText } from './corpus-selection.js';
 import { createDownloadController } from './download-controller.js';
 import { createRecoveryController } from './recovery-controller.js';
 
@@ -74,7 +73,10 @@ export function initWorkspace({
     controller: null,
     projectId: undefined,
     state: undefined,
-    entries: [],
+    items: [],
+    get entries() {
+      return this.items.filter((item) => item.record.outcome !== 'pending');
+    },
     searchUI: undefined,
     seedsUI: undefined,
     projectTabsUI: undefined,
@@ -112,10 +114,6 @@ export function initWorkspace({
       'export',
       'status',
       'progress',
-      'results',
-      'problem-results',
-      'attention-section',
-      'attention-count',
       'project-language',
       'recheck-language',
       'language-status',
@@ -130,7 +128,7 @@ export function initWorkspace({
   );
 
   let lastURLRemoval;
-  let cancelDocumentJump = () => {};
+  const rows = new Map();
   const urlList = initURLListUI?.({
     root: document,
     input: ui.urls,
@@ -139,7 +137,18 @@ export function initWorkspace({
     canRemove: (url) => session.ready && !session.resetting && !isDocumentBusy(url),
     change: removeURL,
     undo: undoURLRemoval,
-    showDocument: showURLDocument,
+    showDocument: async (url) => {
+      try {
+        await flushWrites();
+        await session.textReview.open(url);
+      } catch (error) {
+        report(error);
+      }
+    },
+    rows,
+    isProcessing: (url) => downloads.currentURL() === url || session.remoteDownloadURL === url,
+    createManualIndicator,
+    onRow: (row, url) => session.recoveryFeedback?.apply?.(row, url),
     report,
   });
 
@@ -162,10 +171,7 @@ export function initWorkspace({
   const feedbackSender = crypto.randomUUID(),
     seenCaptureFeedback = new Set();
   let feedbackRevision = 0;
-  const rows = new Map(),
-    controls = new Map(),
-    documentJobs = new Map(),
-    inclusionJobs = new Set(),
+  const documentJobs = new Map(),
     operationControllers = new Set();
   const coordinator = createProjectWork({
     locks: navigator.locks,
@@ -225,11 +231,11 @@ export function initWorkspace({
       urlList?.render([], undefined);
       clearPreview();
       document.getElementById('project-name').value = '';
-      session.entries = [];
+      session.items = [];
       session.state = null;
       session.documentImportTarget = null;
       ui['import-document-picker'].value = '';
-      renderEntries();
+      updateCounts();
       window.location.reload();
     },
   });
@@ -244,20 +250,25 @@ export function initWorkspace({
     getLanguage: () => projectUI.snapshot()?.language || 'none',
     isRunning: (url) => isDocumentBusy(url),
     onSaved: (entry, { recovered = false } = {}) => {
-      remember(entry, { keepPreview: true });
-      if (recovered && needsAttention(entry)) {
+      remember(entry, { keepPreview: true, feedback: !recovered });
+      if (recovered) {
         const outcome = recoveredTextOutcome(entry.doc.extraction);
         documentImportMessage(entry.url, outcome.message, outcome.tone);
-        session.recoveryFeedback?.show({ url: entry.url, tone: 'warning' });
+        session.recoveryFeedback?.show({ url: entry.url, tone: outcome.tone });
       }
     },
-    onSelect: (doc) => {
-      session.previewURL = doc?.url || null;
-      session.previewFilename = doc?.filename || null;
-      updatePreviewSelection();
+    onSelect: (item) => {
+      session.previewURL = item?.url || null;
+      session.previewFilename = item?.doc?.filename;
+      urlList?.select(item?.url);
     },
+    onRetry: (url) => downloads.start(url),
+    canRetry: () => !ui.start.disabled,
+    onImport: chooseRecoveryFile,
+    onImportError: documentImportMessage,
+    getFeedback: (url) => documentImportMessages.get(url)?.message,
     onClosed: (url) => {
-      rows.get(url)?.querySelector('.preview-button')?.focus();
+      urlList?.focus(url);
       if (session.capturesPending && !session.resetting && !session.running) {
         session.capturesPending = false;
         queueMicrotask(importSavedPages);
@@ -293,28 +304,6 @@ export function initWorkspace({
     checkLanguage,
     queueMicrotask,
   });
-  const { renderRow, renderEntries, updatePreviewSelection } = createDocumentRenderer(session, {
-    document,
-    ui,
-    rows,
-    controls,
-    documentImportMessages,
-    documentWork,
-    remember,
-    updateControls,
-    preview,
-    documentImportMessage,
-    importRecoveryFile,
-    getProject,
-    isDocumentBusy,
-    confirmAction,
-    deleteDocument,
-    storage,
-    createManualIndicator,
-    updateManualIndicator,
-    bindImportFileDrop,
-    presentOperationFeedback,
-  });
   const downloads = createDownloadController(session, {
     ui,
     ext,
@@ -342,7 +331,7 @@ export function initWorkspace({
     setTimeout,
     clearTimeout,
   });
-  ui.start.addEventListener('click', downloads.start);
+  ui.start.addEventListener('click', () => downloads.start());
 
   window.addEventListener('beforeunload', (event) => {
     if (
@@ -380,37 +369,9 @@ export function initWorkspace({
   }
   function warnURLs() {
     const count = parseURLs(ui.urls.value).urls.length;
-    document.getElementById('urls-counter').textContent =
-      `${count.toLocaleString()} URL${count === 1 ? '' : 's'}`;
     ui['urls-warning'].textContent = urlListWarning(count, session.currentSettings.urlWarning);
   }
-  function showURLDocument(url) {
-    cancelDocumentJump();
-    if (session.resetting || !rows.get(url)) return;
-    openWorkspaceSection('review-section');
-    const openList = (row) => {
-      const panel = document.getElementById(
-        row.parentNode.id === 'results' ? 'documents-section' : 'attention-section',
-      );
-      panel.hidden = false;
-      panel.open = true;
-    };
-    openList(rows.get(url));
-    cancelDocumentJump = queueWorkspaceReveal(
-      () => {
-        const row = rows.get(url);
-        if (!row?.isConnected || session.resetting) return null;
-        openList(row);
-        return row;
-      },
-      {
-        clock,
-        block: 'center',
-        onReveal: (row) => row.querySelector('.preview-button')?.focus({ preventScroll: true }),
-      },
-    ).cancel;
-  }
-  function applyURLChange({ urls, removed }) {
+  function applyURLChange({ urls, removed, items }) {
     if (session.resetting) return;
     session.metadataRevision++;
     session.state.draft.urls = ui.urls.value = urls;
@@ -419,19 +380,12 @@ export function initWorkspace({
       forgetDocumentFeedback(url);
       rows.get(url)?.remove();
       rows.delete(url);
-      controls.delete(url);
     }
-    session.entries = session.entries.filter((entry) => !deleted.has(entry.url));
+    session.items = items;
     if (deleted.has(session.previewURL)) clearPreview();
     invalidateArchive();
     updateCounts();
     warnURLs();
-    updateControls();
-  }
-  async function deleteDocument(url) {
-    await flushWrites();
-    applyURLChange(await storage.removeDocument(session.projectId, url));
-    lastURLRemoval = undefined;
     updateControls();
   }
   async function confirmURLRemoval(entries) {
@@ -477,7 +431,15 @@ export function initWorkspace({
       const lines = draft.urls.split(/\r?\n/);
       const urls = parseURLs(draft.urls).urls;
       const index = urls.indexOf(url);
-      if (index < 0) return;
+      if (index < 0) {
+        const item = entries.find((entry) => entry.url === url);
+        if (!item) return;
+        const confirmed = await confirmURLRemoval([item]);
+        if (!confirmed || session.resetting) return;
+        lastURLRemoval = undefined;
+        applyURLChange(await storage.removeDocument(session.projectId, url, confirmed));
+        return;
+      }
       const confirmed = await confirmURLRemoval(entries.filter((entry) => entry.url === url));
       if (!confirmed || session.resetting) return;
       const next = lines.filter((line) => parseURLs(line).urls[0] !== url).join('\n');
@@ -528,7 +490,7 @@ export function initWorkspace({
     if (!session.ready) return;
     const existing = new Set(parseURLs(previous).urls);
     if (parseURLs(next).urls.some((url) => !existing.has(url)))
-      openWorkspaceSection('urls-section');
+      openWorkspaceSection('review-section');
   }
   function revealAddedDocument(previous, next) {
     if (session.ready && !previous?.doc && next.doc) openWorkspaceSection('review-section');
@@ -545,12 +507,8 @@ export function initWorkspace({
       .then(
         (saved) => {
           session.writeError = null;
-          if (
-            appendURLs &&
-            saved &&
-            !session.resetting &&
-            session.state.draft.urls === patch.urls
-          ) {
+          if (saved?.items && !session.resetting && session.state.draft.urls === patch.urls) {
+            session.items = saved.items;
             session.state.draft.urls = ui.urls.value = saved.urls;
             warnURLs();
             updateControls();
@@ -573,7 +531,7 @@ export function initWorkspace({
     if (session.writeError) throw session.writeError;
   }
   function downloadPlan() {
-    return planDownloads(parseURLs(ui.urls.value).urls, session.entries);
+    return planDownloads(parseURLs(ui.urls.value).urls, session.items);
   }
   function updateControls() {
     projectUI.refreshControls?.();
@@ -587,16 +545,15 @@ export function initWorkspace({
     const pending = plan?.pending.length || 0;
     const parsed = idle ? parseURLs(ui.urls.value) : null;
     ui.start.disabled = !idle || !pending || !!parsed?.errors.length;
-    if (!inclusionJobs.size)
-      document.getElementById('download-readiness').textContent = !idle
+    document.getElementById('download-readiness').textContent = !idle
+      ? ''
+      : parsed.errors.length
         ? ''
-        : parsed.errors.length
+        : pending
           ? ''
-          : pending
-            ? ''
-            : parsed.urls.length
-              ? 'All listed URLs have been downloaded. Add more URLs to download additional documents.'
-              : 'Add URLs in the URLs section to start building your corpus.';
+          : parsed.urls.length
+            ? 'All listed URLs have been downloaded. Add more URLs to download additional documents.'
+            : 'Add URLs in Corpus Builder to start building your corpus.';
     ui.export.disabled =
       !session.ready ||
       exclusive ||
@@ -608,7 +565,7 @@ export function initWorkspace({
     ui.urls.disabled = !session.ready || exclusive || batch;
     if (lastURLRemoval && parseURLs(ui.urls.value).urls.includes(lastURLRemoval.url))
       lastURLRemoval = undefined;
-    urlList?.render(session.entries, lastURLRemoval?.url);
+    urlList?.render(session.items, lastURLRemoval?.url);
     ui['project-language'].disabled = !session.ready || exclusive || batch || hasDocumentWork();
     ui['recheck-language'].disabled =
       !session.ready ||
@@ -624,28 +581,19 @@ export function initWorkspace({
             session.ready &&
             ['running', 'stopped'].includes(session.state.batch.state) &&
             pending
-          ? 'Resume downloads'
-          : 'Download URLs';
+          ? 'Resume build'
+          : 'Build Corpus';
     // The full label remains available in the workspace; the floating
     // controls use the same guarded actions.
     document.getElementById('download-start-label').textContent = startLabel;
     document.getElementById('download-stop-label').textContent = session.rechecking
       ? 'Stop recheck'
-      : 'Pause';
+      : 'Pause build';
     document.getElementById('download-pause-icon').hidden = session.rechecking;
     ui.stop.disabled = session.rechecking ? session.stopping : !downloads.canPause();
     if (session.downloadFeedbackUI?.refresh) session.downloadFeedbackUI.refresh();
     else renderDownloadProgress();
     session.textReview?.refreshControls();
-    for (const [url, items] of controls) {
-      const busy = !session.ready || isDocumentBusy(url);
-      items.activity.textContent =
-        busy && !inclusionJobs.has(url) ? 'Processing this document…' : '';
-      items.trash.disabled = busy;
-      if (items.importDocument) items.importDocument.disabled = busy;
-      if (items.acceptLanguage) items.acceptLanguage.disabled = busy;
-      if (items.checkbox) items.checkbox.disabled = busy || items.failed;
-    }
     const activity = document.getElementById('download-activity');
     activity.textContent =
       session.remoteActivity.batch && !session.downloading
@@ -653,12 +601,12 @@ export function initWorkspace({
         : '';
   }
   function getDownloadView() {
-    const { urls } = parseURLs(ui.urls.value);
-    const plan = planDownloads(urls, session.entries);
+    const total = parseURLs(ui.urls.value).urls.length;
+    const plan = downloadPlan();
     return {
-      total: urls.length,
+      total,
       hasHistory: !!session.state?.batch.startedAt,
-      downloaded: urls.length - plan.pending.length,
+      downloaded: total - plan.pending.length,
       failed: plan.failed.length,
       active: isBatchActive(),
       localURL: downloads.currentURL(),
@@ -667,6 +615,10 @@ export function initWorkspace({
     };
   }
   function renderDownloadProgress(remoteURL = '') {
+    if (session.remoteDownloadURL !== remoteURL) {
+      session.remoteDownloadURL = remoteURL;
+      urlList?.render(session.items, lastURLRemoval?.url);
+    }
     const { total, hasHistory, downloaded, failed, active, localURL } = getDownloadView();
     const count = document.getElementById('download-list-count');
     const label =
@@ -682,23 +634,11 @@ export function initWorkspace({
     ui.progress.hidden = !active || !total;
   }
   function updateCounts() {
-    const problems = session.entries.filter(needsAttention).length;
-    ui['attention-section'].hidden = !problems;
-    if (!problems) ui['attention-section'].open = false;
-    ui['attention-count'].textContent =
-      `${problems.toLocaleString()} document${problems === 1 ? '' : 's'}`;
-    const listed = session.entries.filter((entry) => !needsAttention(entry));
-    document.getElementById('documents-count').textContent =
-      `${listed.length.toLocaleString()} document${listed.length === 1 ? '' : 's'}`;
-    const documents = session.entries.filter((entry) => entry.doc?.extraction.status === 'ok');
-    const included = documents.filter((entry) => entry.doc.extraction.included);
-    document.getElementById('included-count').textContent =
-      `${included.length.toLocaleString()} included`;
-    document.getElementById('build-counter').textContent =
-      `${included.length.toLocaleString()} included`;
-    ui['corpus-status'].textContent = included.length
-      ? `${included.reduce((sum, entry) => sum + entry.doc.extraction.characters, 0).toLocaleString()} characters included.`
+    const documents = session.entries.filter((entry) => hasUsableText(entry.doc));
+    ui['corpus-status'].textContent = documents.length
+      ? `${documents.reduce((sum, entry) => sum + entry.doc.extraction.characters, 0).toLocaleString()} characters ready to export.`
       : '';
+    urlList?.render(session.items, lastURLRemoval?.url);
     renderExportGuidance();
     if (!isBatchActive() && /^Finished\./.test(ui.status.textContent))
       ui.status.textContent = completionMessage(false);
@@ -719,36 +659,18 @@ export function initWorkspace({
       session.capturesPending ||
       session.writeError;
     if (busy) {
-      // A brief inclusion save does not change the corpus's readiness until committed.
-      const inclusionOnly =
-        inclusionJobs.size &&
-        session.ready &&
-        !session.resetting &&
-        !session.running &&
-        !isBatchActive() &&
-        !session.importing &&
-        !session.remoteActivity.exclusive &&
-        !session.portableBusy &&
-        !session.pendingWrites &&
-        !session.capturesPending &&
-        !session.writeError &&
-        [...documentJobs.keys(), ...session.remoteActivity.documents].every((url) =>
-          inclusionJobs.has(url),
-        );
-      if (!inclusionOnly) banner.hidden = true;
+      banner.hidden = true;
       return;
     }
-    const included = session.entries.filter(
-      (entry) => !needsAttention(entry) && entry.doc.extraction.included,
-    ).length;
-    banner.hidden = !included || downloadPlan().unfinished.length > 0;
+    const available = session.entries.filter((entry) => hasUsableText(entry.doc)).length;
+    banner.hidden = !available || downloadPlan().unfinished.length > 0;
     if (banner.hidden) return;
     document.getElementById('export-guidance-title').textContent = isCorpusExportSaved()
       ? 'Your corpus download has started.'
       : 'Your corpus is ready to export.';
     document.getElementById('export-guidance-detail').textContent = isCorpusExportSaved()
       ? 'Check your browser’s downloads for the corpus ZIP file.'
-      : `${included.toLocaleString()} document${included === 1 ? ' is' : 's are'} included.`;
+      : `${available.toLocaleString()} document${available === 1 ? ' is' : 's are'} ready to export.`;
     document.getElementById('export-guidance-issues').hidden =
       isCorpusExportSaved() || !session.entries.some(needsAttention);
     document.getElementById('go-to-export').hidden = isCorpusExportSaved();
@@ -770,13 +692,10 @@ export function initWorkspace({
   });
 
   function completionMessage(stopped) {
-    return stopped ? 'Paused. You can resume downloads.' : 'Finished.';
+    return stopped ? 'Paused. You can resume the build.' : 'Finished.';
   }
   function clearPreview() {
     session.textReview?.clear();
-  }
-  async function preview(doc) {
-    await session.textReview.open(doc.url);
   }
   function documentImportMessage(url, message, tone = 'hint') {
     if (session.resetting) return;
@@ -793,24 +712,14 @@ export function initWorkspace({
     // Keep the outcome available even if a dialog defers the row reveal.
     // Opening this disclosure does not scroll or change keyboard focus.
     openWorkspaceSection('review-section');
-    const control = controls.get(url);
-    if (control && !control.importFeedback) {
-      const hint = document.createElement('p');
-      hint.className = 'hint document-import-feedback';
-      rows.get(url)?.children[1]?.append(hint);
-      control.importFeedback = hint;
-    }
-    const feedback = control?.importFeedback;
-    if (feedback) presentOperationFeedback(feedback, session.documentImportStatus);
+    if (session.previewURL === url) session.textReview?.showFeedback(message);
   }
   function clearDocumentFeedback(urls) {
     const targets = urls || [...documentImportMessages.keys()];
     for (const url of targets) {
       documentImportMessages.delete(url);
       pendingResolutions.delete(url);
-      const control = controls.get(url);
-      control?.importFeedback?.remove();
-      if (control) control.importFeedback = null;
+      if (session.previewURL === url) session.textReview?.showFeedback();
     }
     if (!urls || targets.includes(session.documentImportStatus.url)) {
       session.documentImportStatus = { url: null, message: '' };
@@ -842,6 +751,27 @@ export function initWorkspace({
       documentImportMessage(session.documentImportTarget.url, 'File selection cancelled.');
     session.documentImportTarget = null;
   });
+  function chooseRecoveryFile(item, file) {
+    if (
+      !item ||
+      !session.ready ||
+      session.resetting ||
+      session.pickingDocument ||
+      isDocumentBusy(item.url)
+    )
+      return;
+    const target = {
+      url: item.url,
+      finalURL: item.record.finalURL || item.url,
+      projectId: session.projectId,
+    };
+    if (file) return importRecoveryFile(target, file);
+    session.documentImportTarget = target;
+    session.pickingDocument = true;
+    const picker = ui['import-document-picker'];
+    picker.value = '';
+    picker.click();
+  }
   ui['import-document-picker'].addEventListener('change', async () => {
     const target = session.documentImportTarget,
       file = ui['import-document-picker'].files?.[0];
@@ -855,13 +785,10 @@ export function initWorkspace({
       }
     }
   });
-  function remember(
-    entry,
-    { keepPreview = false, updateRow = true, feedback = true, resolution } = {},
-  ) {
+  function remember(entry, { keepPreview = false, feedback = true, resolution } = {}) {
     session.metadataRevision++;
-    const index = session.entries.findIndex((item) => item.url === entry.url);
-    const previous = session.entries[index];
+    const index = session.items.findIndex((item) => item.url === entry.url);
+    const previous = session.items[index];
     clearChangedDocumentFeedback(previous, entry);
     if (needsAttention(entry)) {
       pendingResolutions.delete(entry.url);
@@ -871,13 +798,11 @@ export function initWorkspace({
       pendingResolutions.set(entry.url, message);
     }
     revealAddedDocument(previous, entry);
-    if (index < 0) session.entries.push(entry);
-    else session.entries[index] = entry;
-    session.entries.sort((a, b) => a.listPosition - b.listPosition);
+    if (index < 0) session.items.push(entry);
+    else session.items[index] = entry;
+    session.items.sort((a, b) => a.listPosition - b.listPosition);
     if (session.previewURL === entry.url && !keepPreview && !session.textReview?.isDirty())
-      clearPreview();
-    if (updateRow) renderRow(entry);
-    else updateManualIndicator(controls.get(entry.url)?.manualIndicator, entry);
+      void session.textReview?.refreshItem(entry.url);
     invalidateArchive();
     updateCounts();
   }
@@ -916,8 +841,8 @@ export function initWorkspace({
     if (session.resetting) return;
     if (session.ready) {
       revealAddedURLs(session.state.draft.urls, saved.draft.urls);
-      const previous = new Map(session.entries.map((entry) => [entry.url, entry]));
-      for (const entry of saved.entries) {
+      const previous = new Map(session.items.map((entry) => [entry.url, entry]));
+      for (const entry of saved.items) {
         const old = previous.get(entry.url);
         revealAddedDocument(old, entry);
         clearChangedDocumentFeedback(old, entry);
@@ -927,19 +852,19 @@ export function initWorkspace({
     }
     revokeArchive();
     session.state = saved;
-    session.entries = saved.entries;
+    session.items = saved.items;
     if (draft) {
       ui.urls.value = saved.draft.urls;
       if (saved.draft.engine) ui.engine.value = saved.draft.engine;
       session.seedsUI?.restore(saved.draft);
       session.engineDefaultUI?.refreshSelection();
     }
-    renderEntries();
-    const selected = session.entries.find((entry) => entry.url === session.previewURL)?.doc;
+    updateCounts();
+    const selected = session.items.find((entry) => entry.url === session.previewURL)?.doc;
     if (session.previewURL && selected?.filename !== session.previewFilename) clearPreview();
     ui.status.textContent =
       session.state.batch.state === 'running'
-        ? 'Saved project restored. An interrupted download can be resumed with Resume downloads. Completed pages will be skipped.'
+        ? 'Saved project restored. An interrupted download can be resumed with Resume build. Completed pages will be skipped.'
         : session.state.batch.state === 'idle'
           ? ''
           : session.state.batch.state === 'stopped'
@@ -1018,24 +943,24 @@ export function initWorkspace({
       const saved = await storage.loadWorkspace(session.projectId);
       if (session.resetting || revision !== session.metadataRevision) return;
       let changed = false;
-      const previous = new Map(session.entries.map((entry) => [entry.url, entry]));
-      for (const entry of saved.entries) {
+      const previous = new Map(session.items.map((entry) => [entry.url, entry]));
+      for (const entry of saved.items) {
         revealAddedDocument(previous.get(entry.url), entry);
         if (JSON.stringify(previous.get(entry.url)) !== JSON.stringify(entry)) {
           clearChangedDocumentFeedback(previous.get(entry.url), entry);
-          if (!inclusionJobs.has(entry.url)) renderRow(entry);
+          if (session.previewURL === entry.url) void session.textReview?.refreshItem(entry.url);
           changed = true;
         }
         previous.delete(entry.url);
       }
       for (const url of previous.keys()) {
+        if (session.previewURL === url && !session.textReview?.isDirty()) clearPreview();
         forgetDocumentFeedback(url);
         rows.get(url)?.remove();
         rows.delete(url);
-        controls.delete(url);
         changed = true;
       }
-      session.entries = saved.entries;
+      session.items = saved.items;
       session.state.batch = saved.batch;
       session.state.deleteRevision = saved.deleteRevision;
       if (!session.pendingWrites) {
@@ -1075,14 +1000,9 @@ export function initWorkspace({
       }
     }
   }
-  async function documentWork(
-    url,
-    task,
-    { wait = false, propagate = false, inclusion = false, signal } = {},
-  ) {
+  async function documentWork(url, task, { wait = false, propagate = false, signal } = {}) {
     if (!session.ready || session.resetting || session.running || (!wait && isDocumentBusy(url)))
       return false;
-    if (inclusion) inclusionJobs.add(url);
     documentJobs.set(url, (documentJobs.get(url) || 0) + 1);
     updateControls();
     let executed = false,
@@ -1110,15 +1030,6 @@ export function initWorkspace({
       const remaining = (documentJobs.get(url) || 1) - 1;
       if (remaining) documentJobs.set(url, remaining);
       else documentJobs.delete(url);
-      if (inclusion) {
-        // Clear our released lock from the activity snapshot before unfreezing feedback.
-        try {
-          session.remoteActivity = await coordinator.activity();
-        } catch (error) {
-          report(error);
-        }
-        inclusionJobs.delete(url);
-      }
       if (!session.resetting) {
         updateControls();
         await notifyWorkspace();
@@ -1185,7 +1096,7 @@ export function initWorkspace({
       await projectUI.setLanguage(value);
       invalidateArchive();
       ui['language-status'].textContent =
-        'Language setting saved. Click Recheck saved texts to apply it to existing documents. Manual overrides and exclusions are preserved.';
+        'Language setting saved. Click Recheck saved texts to apply it to existing documents.';
     }),
   );
   ui['recheck-language'].addEventListener('click', () =>
@@ -1218,7 +1129,6 @@ export function initWorkspace({
               entry.url,
               entry.doc.filename,
               result.languageCheck,
-              result.included,
               { manualRecheck: true },
             ),
           );
@@ -1335,7 +1245,7 @@ export function initWorkspace({
       if (!session.projectId) {
         setProjectSectionState(false);
         ui.export.disabled = true;
-        for (const id of ['seeds-section', 'search-section', 'urls-section', 'review-section']) {
+        for (const id of ['seeds-section', 'search-section', 'review-section']) {
           for (const control of document
             .getElementById(id)
             .querySelectorAll('button, input, select, textarea'))
@@ -1388,6 +1298,7 @@ export function initWorkspace({
       });
       session.recoveryFeedback = initRecoveryFeedback({
         getRow: (url) => rows.get(url),
+        revealRow: (url) => urlList?.reveal(url),
         onAcknowledged: ({ url, urls }) => clearDocumentFeedback(urls || [url]),
         isBlocked: () =>
           session.resetting || session.pickingDocument || !!document.querySelector('dialog[open]'),
@@ -1400,9 +1311,7 @@ export function initWorkspace({
         onPause: downloads.pause,
         onResume: downloads.start,
         getCorpusState: () => ({
-          included: session.entries.filter(
-            (entry) => !needsAttention(entry) && entry.doc.extraction.included,
-          ).length,
+          available: session.entries.filter((entry) => hasUsableText(entry.doc)).length,
           exportSaved: isCorpusExportSaved(),
           exportReady: !ui.export.disabled && !downloadPlan().unfinished.length,
         }),
@@ -1422,8 +1331,7 @@ export function initWorkspace({
 
   function reviewCollectedURLs() {
     if (session.resetting) return;
-    openWorkspaceSection('review-section');
-    openWorkspaceSection('urls-section', { scroll: true });
+    openWorkspaceSection('review-section', { scroll: true });
   }
   ext.runtime?.onMessage?.addListener((message, sender) => {
     if (sender.id === ext.runtime.id && message.type === 'bootcat-review-urls')
@@ -1434,7 +1342,7 @@ export function initWorkspace({
         })
         .catch(() => {});
   });
-  if (globalThis.location?.hash === '#urls-section')
+  if (globalThis.location?.hash === '#review-section')
     projectUI.ready.then(() => requestAnimationFrame(reviewCollectedURLs));
 
   return {
@@ -1442,6 +1350,7 @@ export function initWorkspace({
     snapshot: () =>
       structuredClone({
         entries: session.entries,
+        items: session.items,
         ready: session.ready,
         running: session.running,
         downloading: session.downloading,

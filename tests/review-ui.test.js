@@ -1,46 +1,58 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
-import { workspace, extracted } from './helpers/workspace.js';
+import { extracted, workspace, waitFor } from './helpers/workspace.js';
+import { readPortableZIP } from '../src/portable-zip.js';
 
-const source = row => row.children[1].children[0].href;
-const preview = row => row.children[2].children[1].handlers.click();
-const trash = row => row.children[3].children[0].handlers.click();
-
-test('review separates all problem types, recovers failed downloads, and hides attention after recovery/deletion', async () => {
-  globalThis.indexedDB = new IDBFactory(); let recover = false;
-  const app = await workspace('review', {
-    fetch: async url => { if (url.endsWith('/failed') && !recover) throw new Error('HTTP 403'); return { bytes: new Uint8Array([1]), contentType: 'text/html', finalURL: url, status: 200 }; },
-    extractor: async (bytes, type, options) => options.sourceURL.endsWith('/unsupported') ? { ...extracted(''), status: 'unsupported', included: false, warnings: ['Unsupported format'] }
-      : options.sourceURL.endsWith('/scanned') ? { ...extracted(''), status: 'failed', included: false, warnings: ['No text. OCR may be required.'] } : extracted('Usable text')
-  });
-  assert.equal(app.get('attention-section').hidden, true);
-  await app.input('urls', ['good', 'failed', 'unsupported', 'scanned'].map(path => 'https://example.org/' + path).join('\n')); await app.click('start');
-  assert.equal(app.get('results').children.length, 1); assert.equal(app.get('problem-results').children.length, 3);
-  assert.equal(app.get('attention-section').hidden, false); assert.equal(app.get('attention-count').textContent, '3 documents');
-  const included = app.get('results').children[0].children[0].children[0]; included.checked = false; await included.handlers.change();
-  assert.equal(app.get('results').children.length, 1, 'unchecked usable text stays in the main list');
-  const restored = await workspace('review'); assert.equal(restored.get('problem-results').children.length, 3);
-  recover = true; await app.click('start');
-  assert.equal(app.get('results').children.length, 2); assert.equal(app.get('problem-results').children.length, 2);
-  assert.ok(app.get('results').children.some(row => source(row).endsWith('/failed')));
-  while (app.get('problem-results').children.length) await trash(app.get('problem-results').children[0]);
-  assert.equal(app.get('attention-section').hidden, true); assert.equal(app.get('attention-count').textContent, '0 documents');
-});
-
-test('preview highlight follows the selected row across lists and refreshes, and clears after deleting it', async () => {
+test('Corpus Builder combines URL and status filters and opens pending, failed and ready items', async () => {
   globalThis.indexedDB = new IDBFactory();
-  const app = await workspace('selection', { extractor: async (bytes, type, options) => options.sourceURL.endsWith('/bad') ? { ...extracted(''), status: 'failed', included: false } : extracted('Preview body') });
-  await app.input('urls', 'https://example.org/first\nhttps://example.org/second\nhttps://example.org/bad'); await app.click('start');
-  let [first, second] = app.get('results').children;
-  assert.equal(first.classList.contains('preview-selected'), false);
-  await preview(first); assert.equal(first.classList.contains('preview-selected'), true); assert.equal(first.attributes['aria-current'], 'true');
-  await preview(second); assert.equal(first.classList.contains('preview-selected'), false); assert.equal(second.classList.contains('preview-selected'), true);
-  await app.focus(); [first, second] = app.get('results').children;
-  assert.equal(second.classList.contains('preview-selected'), true);
-  const bad = app.get('problem-results').children[0]; await preview(bad);
-  assert.equal(second.classList.contains('preview-selected'), false); assert.equal(bad.classList.contains('preview-selected'), true);
-  await trash(bad); assert.equal(app.get('preview-text').value, ''); assert.equal(app.get('attention-section').hidden, true);
-  assert.ok(app.get('results').children.every(row => !row.classList.contains('preview-selected')));
-  const reopened = await workspace('selection'); assert.ok(reopened.get('results').children.every(row => !row.classList.contains('preview-selected')));
+  try {
+    let recover = false;
+    const ready = 'https://wikipedia.test/ready', review = 'https://wikipedia.test/review';
+    const failed = 'https://wikipedia.test/failed', textless = 'https://example.test/no-text';
+    const urls = [ready, failed, textless, review];
+    const app = await workspace('review', {
+      fetch: async url => {
+        if (url === failed && !recover) throw new Error('HTTP 403');
+        return { bytes: new Uint8Array([1]), contentType: 'text/html', finalURL: url, status: 200 };
+      },
+      extractor: async (_bytes, _type, { sourceURL }) =>
+        sourceURL === textless ? { ...extracted(''), status: 'failed', warnings: ['No text.'] }
+        : sourceURL === review ? extracted('Short') : extracted('Usable text'),
+    });
+    const store = await import('../src/project-store.js');
+    await store.saveCorpusOptions('review', { minimumCharacters: 7 }, 0);
+    await app.input('urls', urls.join('\n'));
+    assert.deepEqual(app.itemRows().map(app.itemURL), urls);
+    assert.deepEqual(app.itemRows().map(app.itemStatus), urls.map(() => 'pending'));
+    await app.openItem(ready);
+    assert.equal(app.get('preview-source').href, ready);
+    assert.equal(app.get('preview-text').hidden, true);
+    assert.match(app.get('preview-meta').textContent, /Pending/);
+    await app.click('text-review-close');
+    await app.click('start');
+    assert.deepEqual(app.itemRows().map(app.itemStatus), ['ready', 'failed', 'extraction', 'review']);
+    await app.input('corpus-url-filter', 'WIKIP');
+    app.filterStatus('attention');
+    assert.deepEqual(app.itemRows().map(app.itemURL), [failed, review]);
+    assert.equal(app.get('urls-counter').textContent, '2 of 4 items');
+    await app.openItem(failed);
+    assert.match(app.get('preview-meta').textContent, /HTTP 403/);
+    assert.equal(app.get('item-import').hidden, false);
+    recover = true;
+    await app.click('item-retry');
+    await waitFor(() => !app.state().downloading);
+    assert.deepEqual(app.fetched, [...urls, failed]);
+    assert.deepEqual(app.itemRows().map(app.itemURL), [review]);
+    await app.openItem(review);
+    assert.equal(app.get('preview-text').value, 'Short');
+    assert.match(app.get('preview-meta').textContent, /Too short/);
+    await app.click('text-review-close');
+    await app.click('export');
+    const zip = await readPortableZIP(app.archive());
+    assert.match(await zip.get('url_list.txt').text(), /wikipedia.test\/review/);
+    await app.removeItem(app.itemRow(review));
+    assert.deepEqual(app.itemRows(), []);
+    assert.deepEqual((await store.loadWorkspace('review')).items.map(item => item.url), [ready, failed, textless]);
+  } finally { delete globalThis.indexedDB; }
 });

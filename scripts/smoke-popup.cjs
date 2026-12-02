@@ -292,19 +292,19 @@ const assert = require('node:assert/strict');
           await workspace.getByRole('button', { name: 'Settings', exact: true }).click();
           await workspace.waitForFunction(() => document.querySelector('#settings-dialog').open && !document.querySelector('#settings-save').disabled);
         };
-        assert.deepEqual(await workspace.locator('nav .menu-item span').allTextContents(), ['Project', 'Seeds & Tuples', 'Search', 'URLs', 'Build Corpus', 'Help', 'Settings']);
+        assert.deepEqual(await workspace.locator('nav .menu-item span').allTextContents(), ['Project', 'Seeds & Tuples', 'Search', 'Corpus Builder', 'Help', 'Settings']);
         const menuIcons = workspace.locator('nav .menu-item img');
-        assert.equal(await menuIcons.count(), 7);
+        assert.equal(await menuIcons.count(), 6);
         await workspace.waitForFunction(() => [...document.querySelectorAll('nav .menu-item img')].every(icon => icon.complete));
         const icons = await menuIcons.evaluateAll(nodes => nodes.map(icon => ({
           path: icon.getAttribute('src'), alt: icon.getAttribute('alt'),
           loaded: icon.naturalWidth > 0 && icon.naturalHeight > 0
         })));
-        assert.deepEqual(icons.map(icon => icon.path), ['icons/project.svg', 'icons/seeds.svg', 'icons/search.svg', 'icons/URLs.svg', 'icons/build_corpus.svg', 'icons/help.svg', 'icons/settings.svg']);
+        assert.deepEqual(icons.map(icon => icon.path), ['icons/project.svg', 'icons/seeds.svg', 'icons/search.svg', 'icons/build_corpus.svg', 'icons/help.svg', 'icons/settings.svg']);
         assert.ok(icons.every(icon => icon.alt === '' && icon.loaded), `${name}: all decorative menu SVG images load`);
-        assert.equal(await workspace.locator('#urls-section #start').count(), 0);
+        assert.equal(await workspace.locator('nav a[href="#review-section"]').count(), 1);
         assert.equal(await workspace.locator('#review-section #start').count(), 1);
-        assert.equal(await workspace.locator('#results-heading').innerText(), 'Build Corpus');
+        assert.equal(await workspace.locator('#results-heading').innerText(), 'Corpus Builder');
         for (const width of [1280, 800, 640, 390]) {
           await workspace.setViewportSize({ width, height: 850 });
           const iconSize = width <= 600 ? 28 : 30;
@@ -453,25 +453,14 @@ const assert = require('node:assert/strict');
         await workspace.locator('nav a[href="#project-section"]').click();
         assert.equal(await workspace.locator('#project-section .workspace-panel').evaluate(panel => panel.open), true);
         await workspace.locator('nav a[href="#review-section"]').click();
-        await workspace.evaluate(() => {
-          document.querySelector('#documents-count').textContent = '20 documents';
-          document.querySelector('#included-count').textContent = '15 included';
-        });
-        assert.equal(await workspace.locator('#documents-section').evaluate(panel => panel.open), true);
-        await workspace.locator('#documents-section > summary').focus(); await workspace.keyboard.press('Enter');
-        assert.equal(await workspace.locator('#documents-section').evaluate(panel => panel.open), false);
-        assert.equal(await workspace.locator('#documents-section table').isVisible(), false);
-        assert.equal(await workspace.locator('#documents-count').isVisible(), true);
-        assert.equal(await workspace.locator('#included-count').innerText(), '15 included');
+        const builder = workspace.locator('#review-section > details');
+        assert.equal(await builder.evaluate(panel => panel.open), true);
+        await builder.locator(':scope > summary').focus(); await workspace.keyboard.press('Enter');
+        assert.equal(await builder.evaluate(panel => panel.open), false);
+        assert.equal(await workspace.locator('#build-counter').isVisible(), true);
         await workspace.keyboard.press('Space');
-        assert.equal(await workspace.locator('#documents-section table').isVisible(), true);
-        await workspace.evaluate(() => { document.querySelector('#attention-section').hidden = false; });
-        assert.equal(await workspace.locator('#attention-heading').innerText(), 'Documents with issues');
-        assert.equal(await workspace.locator('#attention-section').evaluate(panel => panel.open), false);
-        await workspace.locator('#attention-section > summary').focus(); await workspace.keyboard.press('Enter');
-        assert.equal(await workspace.locator('#attention-section').evaluate(panel => panel.open), true);
-        await workspace.keyboard.press('Enter');
-        assert.equal(await workspace.locator('#attention-section').evaluate(panel => panel.open), false);
+        assert.equal(await workspace.locator('#corpus-url-filter').isVisible(), true);
+        assert.equal(await workspace.locator('#corpus-status-filter').isVisible(), true);
         await workspace.route('**/app.js', route => route.fulfill({ contentType: 'text/javascript', body: `
           import { initWorkspaceSections } from './workspace-sections.js';
           import { initProjectUI } from './project-ui.js';
@@ -546,7 +535,7 @@ const assert = require('node:assert/strict');
                 if (value.batch && !value.batch.running) document.querySelector('#query-summary').textContent = 'Query status updated. '.repeat(100);
               } });
               globalThis.finishCollectionTest = () => { current = final; changed({ [SEARCH_TABS_KEY]: {} }, 'session'); };
-              const urls = document.querySelector('#urls-section');
+              const urls = document.querySelector('#review-section');
               globalThis.collectionReveals = 0;
               urls.scrollIntoView = options => {
                 collectionReveals++;
@@ -563,7 +552,7 @@ const assert = require('node:assert/strict');
             await workspace.waitForFunction(() => document.querySelector('#project-tab-status').textContent.startsWith('Finished.') || document.querySelector('#project-tab-status').textContent.startsWith('Stopped.'));
             if (['success', 'fast'].includes(outcome)) {
               await workspace.waitForFunction(() => {
-                const urls = document.querySelector('#urls-section'), bar = document.querySelector('.topbar').getBoundingClientRect();
+                const urls = document.querySelector('#review-section'), bar = document.querySelector('.topbar').getBoundingClientRect();
                 return urls.querySelector('.workspace-panel').open && document.querySelector('#review-section .workspace-panel').open &&
                   urls.getBoundingClientRect().top >= bar.bottom && (urls.getBoundingClientRect().top < bar.bottom + 80 ||
                    (document.scrollingElement.scrollHeight - innerHeight - scrollY < 3 && urls.getBoundingClientRect().top < innerHeight));
@@ -574,7 +563,7 @@ const assert = require('node:assert/strict');
               assert.doesNotMatch(await workspace.locator('#project-tab-status').innerText(), /0 left open|0 skipped/);
               assert.equal(await workspace.locator('.collection-details').evaluate(panel => panel.open), false);
             } else {
-              assert.equal(await workspace.locator('#urls-section .workspace-panel').evaluate(panel => panel.open), false);
+              assert.equal(await workspace.locator('#review-section .workspace-panel').evaluate(panel => panel.open), false);
               assert.equal(await workspace.evaluate(() => collectionReveals), 0, `${name}: partial/stopped collection stays for review`);
             }
             await workspace.evaluate(() => collectionTest.destroy());
@@ -587,7 +576,7 @@ const assert = require('node:assert/strict');
         // fixture before exercising the new project controls.
         await workspace.reload();
         await openSettings();
-        assert.equal(await workspace.locator('#urls-section #extractor').count(),0);
+        assert.equal(await workspace.locator('#review-section #extractor').count(),0);
         await workspace.fill('#project-minimum-characters','500');
         await workspace.fill('#project-maximum-characters','100');
         await workspace.click('#project-corpus-settings-save');
@@ -743,8 +732,8 @@ const assert = require('node:assert/strict');
           indicator.id='hand-fixture'; document.body.append(indicator);
         });
         const hand=workspace.locator('#hand-fixture');
-        assert.equal(await hand.getAttribute('title'),'Imported file; Language warning accepted');
-        assert.equal(await hand.getAttribute('aria-label'),'Imported file; Language warning accepted');
+        assert.equal(await hand.getAttribute('title'),'Imported file');
+        assert.equal(await hand.getAttribute('aria-label'),'Imported file');
         assert.equal(await hand.getAttribute('role'),'img');
         await hand.focus(); assert.equal(await hand.evaluate(node=>document.activeElement===node),true);
         const handImage=hand.locator('img');
@@ -773,17 +762,19 @@ const assert = require('node:assert/strict');
         await workspace.evaluate(async () => {
           const { initRecoveryFeedback } = await import('./recovery-feedback.js');
           const rows = new Map();
-          document.querySelector('#results').replaceChildren();
+          document.querySelector('#url-list-scroll').hidden = false;
+          document.querySelector('#url-items').replaceChildren();
           for (let index = 0; index < 24; index++) {
-            const row = document.createElement('tr'); row.dataset.recovery = String(index);
-            for (const value of ['Include', 'https://example.org/document/' + index, 'Recovered document text and extraction details.', 'Delete']) {
-              const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
-            }
-            document.querySelector('#results').append(row); rows.set(String(index), row);
+            const row = document.createElement('li'); row.dataset.recovery = String(index);
+            const content = document.createElement('div'); content.className = 'url-item';
+            content.textContent = 'https://example.org/document/' + index + ' Recovered document';
+            row.append(content);
+            document.querySelector('#url-items').append(row); rows.set(String(index), row);
           }
-          const issue = document.createElement('tr'); issue.dataset.recovery = 'issue';
-          const cell = document.createElement('td'); cell.colSpan = 4; cell.textContent = 'Text recovered, but a language warning remains.'; issue.append(cell);
-          document.querySelector('#problem-results').replaceChildren(issue); rows.set('issue', issue);
+          const issue = document.createElement('li'); issue.dataset.recovery = 'issue';
+          const content = document.createElement('div'); content.className = 'url-item';
+          content.textContent = 'Text recovered, but a language warning remains.'; issue.append(content);
+          document.querySelector('#url-items').append(issue); rows.set('issue', issue);
           globalThis.recoveryRows = rows;
           globalThis.recoveryAcknowledged = [];
           globalThis.testRecovery = initRecoveryFeedback({ getRow: url => rows.get(url), isBlocked: () => !!document.querySelector('dialog[open]'), onAcknowledged: item => recoveryAcknowledged.push(item.url) });
@@ -792,7 +783,7 @@ const assert = require('node:assert/strict');
           await workspace.setViewportSize({ width, height: 850 });
           await workspace.evaluate(() => {
             document.querySelector('#review-section .workspace-panel').open = false;
-            document.querySelector('#documents-section').open = false;
+            document.querySelector('#review-section > details').open = false;
           });
           await workspace.locator('nav a[href="#project-section"]').focus();
           await workspace.evaluate(() => { globalThis.recoveryFocus = document.activeElement; testRecovery.show({ url: '23', tone: 'success' }); });
@@ -801,31 +792,31 @@ const assert = require('node:assert/strict');
             return recoveryRows.get('23').classList.contains('recovery-success') && row.top >= header.bottom && row.bottom <= innerHeight;
           });
           assert.equal(await workspace.evaluate(() => document.activeElement === recoveryFocus), true, `${name}: recovery must not steal focus`);
-          assert.ok(await workspace.locator('#documents-section .table-wrap').evaluate(wrap => wrap.scrollTop) > 0, `${name}: scroll the table to the recovered row`);
-          assert.equal(await workspace.locator('#documents-section').evaluate(panel => panel.open), true);
+          assert.ok(await workspace.locator('#url-list-scroll').evaluate(wrap => wrap.scrollTop) > 0, `${name}: scroll the table to the recovered row`);
+          assert.equal(await workspace.locator('#review-section > details').evaluate(panel => panel.open), true);
           await workspace.evaluate(() => {
             const old = recoveryRows.get('23'), next = old.cloneNode(true);
             next.className = ''; old.replaceWith(next); recoveryRows.set('23', next); testRecovery.apply(next, '23');
           });
-          assert.equal(await workspace.locator('tr[data-recovery="23"]').evaluate(row => row.classList.contains('recovery-success')), true, `${name}: highlight survives row replacement`);
+          assert.equal(await workspace.locator('li[data-recovery="23"]').evaluate(row => row.classList.contains('recovery-success')), true, `${name}: highlight survives row replacement`);
           await workspace.waitForFunction(() => !recoveryRows.get('23').classList.contains('recovery-success'));
         }
         await workspace.emulateMedia({ reducedMotion: 'reduce' });
         await workspace.evaluate(() => testRecovery.show({ url: '23', tone: 'success' }));
         await workspace.waitForFunction(() => recoveryRows.get('23').classList.contains('recovery-success'));
-        assert.equal(await workspace.locator('tr[data-recovery="23"] td').first().evaluate(cell => getComputedStyle(cell).animationName), 'none');
-        assert.equal(await workspace.locator('tr[data-recovery="23"] td').first().evaluate(cell => getComputedStyle(cell).backgroundColor), 'rgb(220, 252, 231)');
+        assert.equal(await workspace.locator('li[data-recovery="23"] .url-item').first().evaluate(cell => getComputedStyle(cell).animationName), 'none');
+        assert.equal(await workspace.locator('li[data-recovery="23"] .url-item').first().evaluate(cell => getComputedStyle(cell).backgroundColor), 'rgb(220, 252, 231)');
         await workspace.evaluate(() => testRecovery.show({ url: '23', tone: 'warning' }));
         await workspace.waitForFunction(() => recoveryRows.get('23').classList.contains('recovery-attention'));
         await workspace.evaluate(() => testRecovery.show({ url: '23', tone: 'success' }));
         await workspace.waitForFunction(() => recoveryRows.get('23').classList.contains('recovery-success') && !recoveryRows.get('23').classList.contains('recovery-attention'));
-        assert.equal(await workspace.locator('tr[data-recovery="23"] td').first().evaluate(cell => getComputedStyle(cell).backgroundColor), 'rgb(220, 252, 231)', `${name}: retry uses the latest outcome color`);
+        assert.equal(await workspace.locator('li[data-recovery="23"] .url-item').first().evaluate(cell => getComputedStyle(cell).backgroundColor), 'rgb(220, 252, 231)', `${name}: retry uses the latest outcome color`);
         await workspace.emulateMedia({ reducedMotion: 'no-preference' });
-        await workspace.evaluate(() => { document.querySelector('#attention-section').open = false; testRecovery.show({ url: 'issue', tone: 'warning' }); });
+        await workspace.evaluate(() => { document.querySelector('#review-section > details').open = false; testRecovery.show({ url: 'issue', tone: 'warning' }); });
         await workspace.waitForFunction(() => recoveryRows.get('issue').classList.contains('recovery-attention'));
-        assert.equal(await workspace.locator('#attention-section').evaluate(panel => panel.open && !panel.hidden), true);
+        assert.equal(await workspace.locator('#review-section > details').evaluate(panel => panel.open && !panel.hidden), true);
         await workspace.evaluate(async () => {
-          document.querySelector('#documents-section').open = false;
+          document.querySelector('#review-section > details').open = false;
           await testTextReview.open('https://example.org/article');
         });
         await workspace.locator('#text-review-edit').click(); await workspace.fill('#preview-text', 'Keep this unsaved edit.');
@@ -834,9 +825,9 @@ const assert = require('node:assert/strict');
         assert.deepEqual(await workspace.evaluate(() => recoveryAcknowledged), [], `${name}: Show is not acknowledged behind an editor`);
         assert.equal(await workspace.inputValue('#preview-text'), 'Keep this unsaved edit.');
         assert.equal(await workspace.evaluate(() => scrollY), recoveryScroll, `${name}: no scrolling behind an open editor`);
-        assert.equal(await workspace.locator('#documents-section').evaluate(panel => panel.open), false);
+        assert.equal(await workspace.locator('#review-section > details').evaluate(panel => panel.open), false);
         await workspace.locator('#text-review-edit').click(); await workspace.locator('#text-review-close').click();
-        await workspace.waitForFunction(() => recoveryRows.get('23').classList.contains('recovery-success') && document.querySelector('#documents-section').open);
+        await workspace.waitForFunction(() => recoveryRows.get('23').classList.contains('recovery-success') && document.querySelector('#review-section > details').open);
         await workspace.waitForFunction(() => document.querySelector('#show-imported-document').hidden);
         assert.deepEqual(await workspace.evaluate(() => recoveryAcknowledged), ['23']);
         await workspace.evaluate(() => document.querySelector('#show-imported-document').click());
@@ -851,7 +842,7 @@ const assert = require('node:assert/strict');
         await workspace.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         assert.deepEqual(await workspace.evaluate(() => recoveryAcknowledged), ['23'], `${name}: recheck clearing cancels a deferred Show target`);
         assert.equal(await workspace.locator('#show-imported-document').isVisible(), false);
-        assert.equal(await workspace.locator('tr[data-recovery="23"]').evaluate(row => row.classList.contains('recovery-success')), false);
+        assert.equal(await workspace.locator('li[data-recovery="23"]').evaluate(row => row.classList.contains('recovery-success')), false);
         await workspace.evaluate(() => testRecovery.destroy());
         console.log(`${name}: recovery row navigation, transient highlights, focus, reduced motion and editor deferral passed.`);
         // Browser-native DataTransfer/File events exercise both engines' drop
@@ -865,10 +856,11 @@ const assert = require('node:assert/strict');
           import { initWorkspaceSections } from './workspace-sections.js';
           initWorkspaceSections();
           document.querySelector('#review-section .workspace-panel').open = true;
-          document.querySelector('#attention-section').hidden = false; document.querySelector('#attention-section').open = true;
-          const row = document.createElement('tr'), cell = document.createElement('td'), button = document.createElement('button');
+          document.querySelector('#review-section > details').hidden = false; document.querySelector('#review-section > details').open = true;
+          document.querySelector('#url-list-scroll').hidden = false;
+          const row = document.createElement('li'), cell = document.createElement('div'), button = document.createElement('button');
           cell.colSpan = 4; button.className = 'secondary import-document-button'; button.textContent = 'Import downloaded file'; button.id = 'drop-import';
-          const hint = document.createElement('span'); hint.className = 'file-drop-hint'; hint.textContent = 'or drop here'; cell.append(button, hint); row.append(cell); document.querySelector('#problem-results').append(row);
+          const hint = document.createElement('span'); hint.className = 'file-drop-hint'; hint.textContent = 'or drop here'; cell.append(button, hint); row.append(cell); document.querySelector('#url-items').append(row);
           const status = document.querySelector('#document-import-status'); document.querySelector('#document-import-feedback').hidden = false;
           const fixture = globalThis.dropFixture = { imports: 0, busy: false, name: '', bytes: 0 };
           bindImportFileDrop({ button, canImport: () => !fixture.busy, onError: message => { status.textContent = message; }, onFile: async file => {
@@ -935,7 +927,7 @@ const assert = require('node:assert/strict');
             action: { setBadgeText: async value => { badge.text = value.text; }, setTitle: async value => { badge.title = value.title; } } };
           service = globalThis.feedbackService = createDownloadFeedback({ ext: api, getProject: async () => ({ id: 'progress' }), getEntries:async()=>globalThis.feedbackEntries, batchActive: async () => true,
             serialize: task => { const next = tail.then(task); tail = next.catch(() => {}); return next; } });
-          globalThis.feedbackUI = initDownloadFeedbackUI({ getProjectId: () => 'progress', getCorpusState: () => ({ included:feedbackEntries.filter(e=>e.doc?.extraction.included).length, exportSaved:feedbackExportSaved }) });
+          globalThis.feedbackUI = initDownloadFeedbackUI({ getProjectId: () => 'progress', getCorpusState: () => ({ available:feedbackEntries.filter(e=>e.doc?.extraction.status==='ok').length, exportSaved:feedbackExportSaved }) });
           globalThis.feedbackSignal = async (type, patch = {}) => api.runtime.sendMessage({ type: 'download-feedback-' + type, projectId: 'progress', runId: 'run', ...patch });
           globalThis.feedbackReady = true;
         ` }));
@@ -956,17 +948,17 @@ const assert = require('node:assert/strict');
             return Math.abs(header.top) < 1 && Math.abs(strip.top - nav.bottom) < 1 && parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) >= header.height + 15;
           });
           assert.equal(await feedbackPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name}: sticky progress overflow at ${width}px`);
-          await feedbackPage.evaluate(() => { feedbackEntries=[{doc:null}]; return feedbackSignal('finish', { state: 'finished', processed: 2, usable: 1, failed: 1 }); });
+          await feedbackPage.evaluate(() => { feedbackEntries=[{record:{outcome:'error'},doc:null}]; return feedbackSignal('finish', { state: 'finished', processed: 2, usable: 1, failed: 1 }); });
           assert.equal(await feedbackPage.locator('#floating-pause').isVisible(), false);
           assert.match(await feedbackPage.title(), /Finished with issues/);
           assert.equal(await feedbackPage.evaluate(() => feedbackBadge.text), '!');
           await feedbackPage.locator('#download-run-details').evaluate(details=>{details.open=true});
           assert.match(await feedbackPage.locator('#download-completion-summary').innerText(), /1 failed/);
-          await feedbackPage.evaluate(async()=>{feedbackEntries=[{doc:{extraction:{status:'ok',included:false}}}]; await feedbackService.sync();});
+          await feedbackPage.evaluate(async()=>{feedbackEntries=[]; await feedbackService.sync();});
           await feedbackPage.waitForFunction(()=>document.querySelector('#download-feedback-strip').dataset.state==='finished');
-          assert.equal(await feedbackPage.locator('#download-feedback-summary').innerText(),'No documents included.');
+          assert.equal(await feedbackPage.locator('#download-feedback-summary').innerText(),'No text available to export.');
           assert.equal(await feedbackPage.locator('#download-feedback-link').isVisible(),false);
-          await feedbackPage.evaluate(()=>{feedbackEntries[0].doc.extraction.included=true; feedbackUI.refresh();});
+          await feedbackPage.evaluate(()=>{feedbackEntries=[{doc:{extraction:{status:'ok'}}}]; feedbackUI.refresh();});
           assert.equal(await feedbackPage.locator('#download-feedback-summary').innerText(),'Your corpus is ready to export.');
           assert.equal(await feedbackPage.locator('#download-feedback-link').innerText(),'Go to export');
           assert.doesNotMatch(await feedbackPage.locator('#download-feedback-summary').innerText(),/1 failed/);

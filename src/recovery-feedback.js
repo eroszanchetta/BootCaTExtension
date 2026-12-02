@@ -1,4 +1,3 @@
-export { preserveRecoveryInclusion } from './document-assessment.js';
 import { openWorkspaceSection } from './workspace-sections.js';
 import { createUIEffects, createHighlights, queueWorkspaceReveal } from './ui-effects.js';
 
@@ -7,6 +6,7 @@ export { importedFileOutcome as recoveryOutcome } from './operation-feedback.js'
 
 export function initRecoveryFeedback({
   getRow,
+  revealRow = getRow,
   isBlocked,
   onAcknowledged = () => {},
   clock = globalThis,
@@ -34,17 +34,11 @@ export function initRecoveryFeedback({
       return;
     }
     function getTarget() {
-      const row = getRow(item.url);
+      const row = request.acknowledge ? revealRow(item.url) : getRow(item.url);
       if (!row || row.isConnected === false) return null;
-      const panel = document.getElementById(
-        row.parentNode.id === 'results' ? 'documents-section' : 'attention-section',
-      );
-      panel.hidden = false;
-      panel.open = true;
+      openWorkspaceSection('review-section');
       return row;
     }
-    openWorkspaceSection('review-section');
-    if (!isBlocked()) getTarget();
     request.navigation = queueWorkspaceReveal(getTarget, {
       clock,
       block: 'center',

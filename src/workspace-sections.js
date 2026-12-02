@@ -1,7 +1,7 @@
 import { createUIEffects, beginWorkspaceNavigation, queueWorkspaceReveal } from './ui-effects.js';
 
 const controllers = new WeakMap();
-const sectionIds = ['project-section', 'seeds-section', 'search-section', 'urls-section', 'review-section'];
+const sectionIds = ['project-section', 'seeds-section', 'search-section', 'review-section'];
 export function openWorkspaceSection(id, { scroll = false } = {}) {
   const section = document.getElementById(id);
   const panel = section?.querySelector('details.workspace-panel');

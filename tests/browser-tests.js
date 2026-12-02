@@ -39,7 +39,7 @@ check('table/list cells and hidden content are serialized correctly with a real 
 });
 check('non-content page has no successful empty corpus output', () => {
   const result = extractDocument(encode('<html><body></body></html>'), 'text/html');
-  assert(result.status === 'failed' && result.included === false && !result.text, 'Empty page treated as corpus text');
+  assert(result.status === 'failed' && !result.text, 'Empty page treated as corpus text');
 });
 check('Windows-1252 produces UTF-8-compatible accented output', () => {
   const prefix = encode('<html><head><meta charset="windows-1252"></head><body><article><h1>Encodage</h1><p>');
@@ -86,7 +86,7 @@ await checkAsync('real DOMParser reads DOCX paragraphs and tables without render
 });
 await checkAsync('textless PDF is excluded and suggests OCR', async () => {
   const result = await extractDownloadedDocument(pdfFixture({ empty: true }), 'application/pdf');
-  assert(result.status === 'failed' && !result.included && !result.text, 'Textless PDF included');
+  assert(result.status === 'failed' && !result.text, 'Textless PDF included');
   assert(result.warnings.some(warning => warning.includes('OCR')), 'Missing OCR guidance');
 });
 document.getElementById('output').textContent = results.join('\n') + `\n\n${results.filter(r => r.startsWith('PASS')).length}/${results.length} passed.`;

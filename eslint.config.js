@@ -61,7 +61,6 @@ export default [
     files: [
       'src/app.js',
       'src/workspace-*.js',
-      'src/document-renderer.js',
       'src/download-controller.js',
       'src/download-plan.js',
       'src/recovery-controller.js',

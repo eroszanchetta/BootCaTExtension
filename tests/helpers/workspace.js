@@ -2,18 +2,14 @@ import { initWorkspace } from '../../src/workspace-controller.js';
 import { presentOperationFeedback, recoveredTextOutcome } from '../../src/operation-feedback.js';
 import { initExportReveal } from '../../src/export-reveal.js';
 import { initCorpusExportUI } from '../../src/corpus-export-ui.js';
-import {
-  needsAttention,
-  documentReviewMessages,
-  acceptanceMessage,
-  resolutionMessage,
-} from '../../src/document-assessment.js';
+import { documentReviewMessages, resolutionMessage } from '../../src/document-assessment.js';
 import { hasDocumentWarning, hasLengthWarning, lengthMessage } from '../../src/corpus-options.js';
 import { updateManualIndicator } from '../../src/manual-intervention.js';
 import { bindImportFileDrop, guardFileDropNavigation } from '../../src/import-file-drop.js';
-import { recoveryOutcome, preserveRecoveryInclusion } from '../../src/recovery-feedback.js';
+import { recoveryOutcome } from '../../src/recovery-feedback.js';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, readSettings, fileLimit } from '../../src/settings.js';
 import { createProjectWork, createExtractionQueue } from '../../src/project-work.js';
+import { initURLListUI } from '../../src/url-list-ui.js';
 import { initTextReview } from '../../src/text-review.js';
 import {
   checkLanguage,
@@ -31,6 +27,7 @@ class Element {
     this.textContent = '';
     this.children = [];
     this.handlers = {};
+    this.dataset = {};
     this.disabled = false;
     this.attributes = {};
     this.classList = {
@@ -106,7 +103,6 @@ export async function waitFor(predicate) {
 }
 export const extracted = (text) => ({
   status: 'ok',
-  included: true,
   text,
   characters: Array.from(text).length,
   warnings: [],
@@ -138,9 +134,7 @@ export async function workspace(projectId, options = {}) {
     presentOperationFeedback,
     recoveredTextOutcome,
     initExportReveal,
-    needsAttention,
     documentReviewMessages,
-    acceptanceMessage,
     resolutionMessage,
     hasDocumentWarning,
     hasLengthWarning,
@@ -173,6 +167,7 @@ export async function workspace(projectId, options = {}) {
         ...(options.buildCorpusExport ? { build: options.buildCorpusExport } : {}),
       }),
     initTextReview,
+    initURLListUI,
     createProjectWork,
     createExtractionQueue,
     setTimeout: (fn, delay) => {
@@ -249,7 +244,6 @@ export async function workspace(projectId, options = {}) {
     bindImportFileDrop,
     guardFileDropNavigation,
     recoveryOutcome,
-    preserveRecoveryInclusion,
     initRecoveryFeedback: (config) => {
       options.onRecoveryFeedbackInit?.(config);
       return {
@@ -307,9 +301,33 @@ export async function workspace(projectId, options = {}) {
     const state = app.snapshot();
     return !state.running && !state.importing && !state.jobs;
   });
+  const itemRows = () => get('url-items').children;
+  const itemParts = (row) => row.children[0].children;
+  const itemURL = (row) => itemParts(row)[2].children[0].href;
+  const itemStatus = (row) => itemParts(row)[0].dataset.status;
+  const itemRow = (url, status) =>
+    itemRows().find(
+      (row) =>
+        (url === undefined || itemURL(row) === url) && (!status || itemStatus(row) === status),
+    );
+  const openItem = async (item = itemRow()) => {
+    const row = typeof item === 'string' ? itemRow(item) : item;
+    await itemParts(row)[1].children[0].handlers.click();
+  };
+  const filterStatus = (status) => {
+    get('corpus-status-filter').value = status;
+    get('corpus-status-filter').handlers.change();
+  };
   return {
     local,
     get,
+    itemRows,
+    itemURL,
+    itemStatus,
+    itemRow,
+    openItem,
+    filterStatus,
+    removeItem: (row) => itemParts(row)[2].children[1].handlers.click(),
     fetched,
     reset: () => reset(),
     setConfirm: (value) => {

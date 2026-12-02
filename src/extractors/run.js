@@ -6,7 +6,7 @@ import { abortable } from './abortable.js';
 export function runWebExtraction(bytes, contentType, handler, options = {}) {
   const settings = options.settings === undefined ? DEFAULT_SETTINGS : options.settings;
   const meta = { status: 'unsupported', ...(handler?.metadata(options) || { extractor: null, extractorVersion: null }),
-    encoding: null, title: '', language: '', characters: 0, included: false, warnings: [] };
+    encoding: null, title: '', language: '', characters: 0, warnings: [] };
   if (!handler) return { text: '', ...meta, warnings: ['No text extraction for this content type yet. Original file retained.'] };
   if (bytes.length > settings.htmlMiB * 1024 * 1024) return { text: '', ...meta, status: 'failed', warnings: [`Response exceeds the ${settings.htmlMiB} MiB extraction limit. Original file retained.`] };
   try {
@@ -18,10 +18,10 @@ export function runWebExtraction(bytes, contentType, handler, options = {}) {
     Object.assign(meta, details);
     if (!text) throw new Error('No usable text was extracted');
     meta.characters = Array.from(text).length;
-    if (meta.characters < 200) meta.warnings.push('Very little text extracted (under 200 characters). Review before including.');
+    if (meta.characters < 200) meta.warnings.push('Very little text extracted (under 200 characters). Review the extracted text.');
     const challenge = /^(access denied|just a moment|verify (?:that )?you are human|attention required|403 forbidden|sign in|log in)(\b|[.!])/i.test(meta.title.trim());
-    if (challenge) meta.warnings.push('The page title resembles a login or access-check screen. Excluded by default; inspect the preview.');
-    return { ...meta, text, status: 'ok', included: !challenge };
+    if (challenge) meta.warnings.push('The page title resembles a login or access-check screen. Inspect the preview.');
+    return { ...meta, text, status: 'ok' };
   } catch (error) {
     return { text: '', ...meta, status: 'failed', warnings: [...meta.warnings, error.message] };
   }
@@ -29,7 +29,7 @@ export function runWebExtraction(bytes, contentType, handler, options = {}) {
 
 export async function runBinaryExtraction(bytes, format, handler, options = {}) {
   const meta = { status: 'failed', ...handler.metadata(options), format: format.id,
-    encoding: 'unicode', title: '', language: '', characters: 0, included: false, warnings: [], text: '' };
+    encoding: 'unicode', title: '', language: '', characters: 0, warnings: [], text: '' };
   const preflight = handler.preflight?.(bytes);
   if (preflight) return { ...meta, ...preflight };
   const settings = options.settings || DEFAULT_SETTINGS;
@@ -45,7 +45,7 @@ export async function runBinaryExtraction(bytes, format, handler, options = {}) 
     const textLimit = settings[handler.textLimit];
     if (text.length > textLimit) throw new Error(`Document text exceeds the ${textLimit.toLocaleString()} character limit`);
     let characters = 0; for (const char of text) characters++;
-    return { ...meta, ...result, text, status: 'ok', included: true, characters };
+    return { ...meta, ...result, text, status: 'ok', characters };
   } catch (error) {
     const message = handler.errorMessage?.(error) || (signal.aborted
       ? (signal.reason?.name === 'TimeoutError' ? `Document extraction timed out after ${settings.extractionSeconds} seconds.` : 'Document extraction cancelled.')

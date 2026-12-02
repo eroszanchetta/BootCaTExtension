@@ -1,4 +1,4 @@
-import { needsAttention } from './document-assessment.js';
+import { needsAttention } from './corpus-items.js';
 export const DOWNLOAD_FEEDBACK_KEY = 'downloadFeedback';
 export const DEFAULT_ACTION_TITLE = 'BootCaT: collect results or open workspace';
 const terminal = new Set(['finished', 'stopped', 'interrupted']);

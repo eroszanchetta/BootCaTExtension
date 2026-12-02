@@ -1,6 +1,6 @@
 import { filenameFor, parseURLs } from './core.js';
 import { fileLimit } from './settings.js';
-import { recoveryOutcome, preserveRecoveryInclusion } from './recovery-feedback.js';
+import { recoveryOutcome } from './recovery-feedback.js';
 import { capturedPageOutcome } from './operation-feedback.js';
 
 // Picker/drop imports and captured pages use the same document locks and queue
@@ -109,15 +109,9 @@ export function createRecoveryController(
         { priority: true },
       );
       if (session.resetting) return;
-      const previous =
-        source === 'local-file'
-          ? (await storage.readDownloadTarget(session.projectId, url)).entry?.doc?.extraction
-          : null;
-      const checkedExtraction = await checkLanguage(
-        preserveRecoveryInclusion(extraction, previous),
-        getProject().language || 'none',
-        { strategy: captureOptions.languageDetector || 'franc' },
-      );
+      const checkedExtraction = await checkLanguage(extraction, getProject().language || 'none', {
+        strategy: captureOptions.languageDetector || 'franc',
+      });
       const doc = {
         url,
         filename,

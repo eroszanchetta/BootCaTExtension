@@ -25,7 +25,7 @@ test('database v1 capture inbox upgrades without losing queued pages', async () 
   });
   await storage.ensureStoredProject('project');
   assert.equal((await readSavedPages()).length, 1);
-  const db = await database(); assert.equal(db.version, 2); db.close();
+  const db = await database(); assert.equal(db.version, 4); db.close();
 });
 
 test('PDF raw and formatted text persist as separate Blobs without bodies in metadata, export separately and delete together', async () => {
@@ -41,8 +41,6 @@ test('PDF raw and formatted text persist as separate Blobs without bodies in met
   await reopened.click('export'); let zip = await reopened.archive().text();
   assert.ok(zip.includes(entry.doc.rawTextFilename)); assert.ok(zip.includes('Line one\nLine two'));
   assert.ok(zip.includes(entry.doc.textFilename)); assert.ok(zip.includes('Line one Line two'));
-  await storage.setIncluded('raw', entry.url, false); await reopened.focus(); await reopened.click('export');
-  zip = await reopened.archive().text(); assert.ok(zip.includes(entry.doc.rawTextFilename));
   await storage.removeDocument('raw', entry.url);
   assert.equal(await storage.readRawText('raw', entry.url), null);
   assert.equal(await storage.readText('raw', entry.url), null);
@@ -55,14 +53,15 @@ test('size-limit failures persist explicit download status without suggesting CA
   const entry = (await storage.loadWorkspace('size')).entries[0];
   assert.equal(entry.record.errorCode, 'DOWNLOAD_TOO_LARGE'); assert.equal(entry.record.limitBytes, FILE_LIMIT);
   assert.equal(entry.fileNames.length, 0); assert.equal(entry.doc, null);
-  const row = app.get('problem-results').children[0];
-  assert.match(row.children[2].textContent, /50 MiB download limit/);
-  assert.ok(!row.children[2].textContent.includes('CAPTCHA'));
-  assert.equal(row.children[1].children.some(item => item.className === 'secondary import-pdf-button'), false);
-  const reopened = await workspace('size'); assert.match(reopened.get('problem-results').children[0].children[2].textContent, /50 MiB download limit/);
+  await app.openItem(entry.url);
+  assert.match(app.get('preview-meta').textContent, /50 MiB download limit/);
+  assert.equal(app.get('item-import').hidden, true);
+  const reopened = await workspace('size');
+  await reopened.openItem(entry.url);
+  assert.match(reopened.get('preview-meta').textContent, /50 MiB download limit/);
 });
 
-test('originals and text persist separately; metadata has no body; inclusion/deletion/reset are durable', async () => {
+test('originals and text persist separately; metadata has no body; deletion/reset are durable', async () => {
   fresh(); await storage.ensureStoredProject('one');
   const url = 'https://example.org/', filename = 'pages/0001-example.html';
   await storage.saveDocument('one', record(url, filename), document(url, filename), new Uint8Array([0, 255, 1]));
@@ -72,8 +71,6 @@ test('originals and text persist separately; metadata has no body; inclusion/del
   assert.equal(loaded.entries[0].blob, undefined);
   assert.deepEqual([...new Uint8Array(await (await storage.readOriginal('one', filename)).arrayBuffer())], [0, 255, 1]);
   assert.equal(await (await storage.readText('one', url)).text(), 'Stored corpus text');
-  await storage.setIncluded('one', url, false);
-  assert.equal((await storage.loadWorkspace('one')).entries[0].doc.extraction.included, false);
   // A conflicting original filename aborts every write, including the new text.
   await assert.rejects(storage.saveDocument('one', record('https://different.test/', filename), document('https://different.test/', filename, 'Wrong text'), new Uint8Array([2])));
   assert.equal((await storage.loadWorkspace('one')).entries.length, 1);
@@ -88,26 +85,23 @@ test('originals and text persist separately; metadata has no body; inclusion/del
   assert.equal((await storage.loadWorkspace('two')).draft.urls, '');
 });
 
-test('workspace reload restores URLs, records and selections without eager text loads or unload warnings', async () => {
+test('workspace reload restores URLs, and records without eager text loads or unload warnings', async () => {
   fresh(); const first = await workspace('one');
   await first.input('urls', 'https://example.org/a\nhttps://example.org/b');
   await first.click('start');
   assert.equal(first.fetched.length, 2); assert.equal(first.get('preview-text').value, '');
   assert.equal(first.beforeUnload(), false, 'saved content alone must not block closing');
-  const checkbox = first.get('results').children[0].children[0].children[0];
-  checkbox.checked = false; await checkbox.handlers.change();
   const reopened = await workspace('one');
   assert.equal(reopened.get('urls').value, 'https://example.org/a\nhttps://example.org/b');
-  assert.equal(reopened.get('results').children.length, 2); assert.equal(reopened.get('preview-text').value, '');
-  assert.equal(reopened.get('results').children[0].children[0].children[0].checked, false);
+  assert.equal(reopened.itemRows().filter(row => row.children[0].children[0].dataset.status === 'ready').length, 2); assert.equal(reopened.get('preview-text').value, '');
   await reopened.click('start'); assert.equal(reopened.fetched.length, 0, 'completed pages must not download again');
-  await reopened.get('results').children[1].children[2].children[1].handlers.click();
+  await reopened.openItem('https://example.org/b');
   assert.equal(reopened.get('preview-text').value, 'Downloaded corpus text');
-  const trash = reopened.get('results').children[1].children[3].children[0];
-  reopened.setConfirm(false); await trash.handlers.click(); assert.equal(reopened.state().entries.length, 2);
-  reopened.setConfirm(true); await trash.handlers.click(); assert.equal(reopened.state().entries.length, 1);
+  const remove = () => reopened.removeItem(reopened.itemRow('https://example.org/b'));
+  reopened.setConfirm(false); await remove(); assert.equal(reopened.state().entries.length, 2);
+  reopened.setConfirm(true); await remove(); assert.equal(reopened.state().entries.length, 1);
   assert.equal(reopened.get('preview-text').value, '');
-  assert.equal((await workspace('one')).get('results').children.length, 1);
+  assert.equal((await workspace('one')).itemRows().filter(row => row.children[0].children[0].dataset.status === 'ready').length, 1);
 });
 
 test('unfinished work resumes without fetching completed pages and lists above 500 warn instead of rejecting', async () => {
@@ -117,7 +111,7 @@ test('unfinished work resumes without fetching completed pages and lists above 5
   await storage.saveDraft('one', { urls: url + '\nhttps://example.org/1' });
   await storage.saveBatch('one', { state: 'running', total: 2, processed: 1 });
   const app = await workspace('one');
-  assert.equal(app.get('download-start-label').textContent, 'Resume downloads');
+  assert.equal(app.get('download-start-label').textContent, 'Resume build');
   await app.click('start'); assert.deepEqual(app.fetched, ['https://example.org/1']);
   await app.input('urls', Array.from({ length: 501 }, (_, i) => `https://large.test/${i}`).join('\n'));
   assert.match(app.get('urls-warning').textContent, /501 URLs/); assert.equal(app.get('start').disabled, false);
@@ -130,7 +124,7 @@ test('captured pages are committed before acknowledging their inbox entry and re
   await app.notify({ captureRevision: { newValue: 'changed' } });
   await waitFor(async () => (await readSavedPages()).length === 0);
   const reopened = await workspace('one');
-  assert.equal(reopened.get('results').children.length, 1); assert.equal(reopened.get('preview-text').value, '');
+  assert.equal(reopened.itemRows().filter(row => row.children[0].children[0].dataset.status === 'ready').length, 1); assert.equal(reopened.get('preview-text').value, '');
   assert.equal(reopened.state().entries[0].doc.captureId, 'capture');
   assert.match(reopened.state().entries[0].doc.filename, /^pages\/[^/]+$/);
   assert.match(reopened.state().entries[0].doc.textFilename, /^corpus\/[^/]+$/);
@@ -176,8 +170,8 @@ test('storage quota failures stop processing while preserving completed pages an
   assert.match(app.get('status').textContent, /storage is full/);
   assert.equal((await storage.loadWorkspace('one')).entries.length, 1);
   const restored = await workspace('one');
-  assert.equal(restored.get('results').children.length, 1);
-  assert.equal(restored.get('download-start-label').textContent, 'Resume downloads');
+  assert.equal(restored.itemRows().filter(row => row.children[0].children[0].dataset.status === 'ready').length, 1);
+  assert.equal(restored.get('download-start-label').textContent, 'Resume build');
   await restored.click('start'); assert.deepEqual(restored.fetched, ['https://quota.test/two']);
 });
 
@@ -204,9 +198,9 @@ test('pending document locks disable the affected row without blocking unrelated
   } } };
   const app = await workspace('one', { navigator });
   await app.input('urls', 'https://race.test/'); await app.click('start');
-  const trash = app.get('results').children[0].children[3].children[0];
-  const deletion = trash.handlers.click();
-  assert.equal(trash.disabled, true, 'the affected row is reserved before lock acquisition');
+  const remove = () => app.removeItem(app.itemRow());
+  const deletion = remove();
+  assert.equal(app.itemRow().children[0].children[2].children[1].disabled, true, 'the affected row is reserved before lock acquisition');
   assert.equal(app.get('urls').disabled, false, 'unrelated inputs remain available');
   assert.equal(app.get('start').disabled, true);
   await deletion;
@@ -226,7 +220,6 @@ test('saved-page lookup covers downloads, imports, redirects and pending capture
     assert.equal(await storage.hasStoredPage('p', url + '#section'), true);
     assert.equal(await storage.hasStoredPage('p', finalURL + '#fragment'), true);
     assert.equal(await storage.hasStoredPage('p', 'https://example.org/final?id=2'), false);
-    await storage.setIncluded('p', url, false); assert.equal(await storage.hasStoredPage('p', url), true);
     await storage.removeDocument('p', url); assert.equal(await storage.hasStoredPage('p', finalURL), false);
   }
   await savePage({ id: 'pending', url: url + '#capture', html: '<p>Queued</p>' });
@@ -239,7 +232,7 @@ test('saved-page lookup covers downloads, imports, redirects and pending capture
 test('every corpus ZIP includes Report.xlsx and empty list files even when no texts are selected', async () => {
   fresh(); await storage.ensureStoredProject('empty-report');
   const url = 'https://excluded.test/', filename = 'pages/0001-excluded.html';
-  const doc = document(url, filename); doc.extraction.included = false;
+  const doc = document(url, filename); doc.extraction.status = 'failed';
   await storage.saveDocument('empty-report', record(url, filename), doc, new Blob(['original']));
   const app = await workspace('empty-report'); await app.click('export');
   execFileSync('python3', ['-c', `
@@ -285,15 +278,15 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   assert included==report
  print(json.dumps({'included':included,'excluded':excluded,'draft':draft}))
 `], { input: Buffer.from(await app.archive().arrayBuffer()), encoding: 'utf8' }));
-  assert.deepEqual(result.included, ['https://manual.test/', 'https://included.test/']);
-  assert.deepEqual(result.excluded, ['https://unchecked.test/', 'https://failed.test/', 'https://pending.test/', 'https://manual-excluded.test/', 'https://bad-text.test/']);
+  assert.deepEqual(result.included, ['https://manual.test/', 'https://unchecked.test/', 'https://manual-excluded.test/', 'https://included.test/']);
+  assert.deepEqual(result.excluded, ['https://failed.test/', 'https://pending.test/', 'https://bad-text.test/']);
   assert.equal(result.draft, input);
-  await storage.setIncluded(id, 'https://included.test/', false);
+  await storage.removeDocument(id, 'https://included.test/');
   await app.focus(); await app.click('export');
   execFileSync('python3', ['-c', `
 import sys,io,zipfile
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
- assert z.read('url_list.txt').decode().splitlines()==['https://manual.test/']
- assert 'https://included.test/' in z.read('url_list_excluded.txt').decode().splitlines()
+ assert z.read('url_list.txt').decode().splitlines()==['https://manual.test/','https://unchecked.test/','https://manual-excluded.test/']
+ assert 'https://included.test/' not in z.read('url_list_excluded.txt').decode().splitlines()
 `], { input: Buffer.from(await app.archive().arrayBuffer()) });
 });

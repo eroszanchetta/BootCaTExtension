@@ -56,7 +56,7 @@ test('a completed run with six failed requests offers explicit retries and keeps
     assert.equal(reopened.get('download-start-label').textContent, 'Retry failed downloads');
     assert.equal(reopened.get('download-list-count').textContent, '1/7 downloaded · 6 failed');
     await reopened.input('urls', [good, ...failed, 'https://example.org/new'].join('\n'));
-    assert.equal(reopened.get('download-start-label').textContent, 'Download URLs');
+    assert.equal(reopened.get('download-start-label').textContent, 'Build Corpus');
   } finally {
     delete globalThis.indexedDB;
   }
@@ -87,11 +87,11 @@ test('Pause suppresses ready-to-export guidance until unfinished URLs resume; pa
     assert.equal(app.get('download-current-url').textContent, urls[1]);
     await app.click('stop');
     await active;
-    assert.equal(app.get('download-start-label').textContent, 'Resume downloads');
+    assert.equal(app.get('download-start-label').textContent, 'Resume build');
     assert.equal(app.get('export-guidance').hidden, true);
     assert.equal(app.get('export').disabled, false, 'a deliberate partial export stays possible');
     const resumed = await workspace('stop-guidance');
-    assert.equal(resumed.get('download-start-label').textContent, 'Resume downloads');
+    assert.equal(resumed.get('download-start-label').textContent, 'Resume build');
     assert.equal(resumed.get('export-guidance').hidden, true);
     await resumed.click('start');
     assert.deepEqual(resumed.fetched, urls.slice(1));
@@ -160,7 +160,7 @@ test('deleting the last failed request updates the list counter and disables Ret
     await app.input('urls', url);
     await app.click('start');
     assert.equal(app.get('download-list-count').textContent, '0/1 downloaded · 1 failed');
-    await app.get('problem-results').children[0].children[3].children[0].handlers.click();
+    await app.removeItem(app.itemRow(url));
     assert.equal(app.get('start').disabled, true);
     assert.equal(app.get('download-list-count').textContent, '0/0 downloaded');
     assert.equal((await storage.loadWorkspace('delete-last-retry')).draft.urls, '');

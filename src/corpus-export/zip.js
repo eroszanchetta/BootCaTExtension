@@ -7,7 +7,7 @@ export async function* corpusZIPFiles(view, { signal, makeWorkbook = makeReportW
   yield* corpusTextFiles(view);
   for (const doc of view.documents) {
     for (const file of doc.originals) yield { name: file.name, blob: await file.read() };
-    if (doc.included) yield { name: doc.text.name, blob: new Blob([await doc.text.read(), '\n']) };
+    if (doc.text) yield { name: doc.text.name, blob: new Blob([await doc.text.read(), '\n']) };
     if (doc.baseline) yield { name: doc.baseline.name, blob: await doc.baseline.read() };
     if (doc.rawText) yield { name: doc.rawText.name, blob: new Blob([await doc.rawText.read(), '\n']) };
   }

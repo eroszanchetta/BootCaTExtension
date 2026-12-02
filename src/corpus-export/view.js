@@ -1,6 +1,5 @@
 // @ts-check
 import { createExportLayout, originalTextFilename } from '../export-layout.js';
-import { isIncludedDocument } from '../corpus-selection.js';
 import { prepareCorpusReport, corpusURLList, excludedURLList } from '../corpus-report.js';
 
 /** @param {string} name @param {() => Promise<Blob|null>} read @param {string} missingMessage */
@@ -38,7 +37,6 @@ export function prepareCorpusExportView(
     return {
       url: entry.url,
       entry: projected,
-      included: isIncludedDocument(doc),
       originals: entry.fileNames.map((name) =>
         lazyFile(
           layout.nameFor(name),
@@ -80,7 +78,6 @@ export function prepareCorpusExportView(
     exportedAt,
     entries: layout.entries,
     documents,
-    includedDocuments: documents.filter((doc) => doc.included),
     report: prepareCorpusReport(source.entries),
     urlList: corpusURLList(source.entries),
     excludedURLs: excludedURLList(source.entries, source.draft.urls),

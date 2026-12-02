@@ -1,7 +1,7 @@
 // @ts-check
 import { pendingReviewCriteria } from './document-assessment.js';
 
-// Presentation consumes outcomes; it never changes assessment or inclusion.
+// Presentation consumes outcomes; it never changes assessment.
 // File import reports language first, while manual text recovery reports length
 // first. These existing priorities and messages are intentional compatibility.
 /** @param {{doc?: {extraction: import('./contracts.js').ExtractionResult}|null}} entry
