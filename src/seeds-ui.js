@@ -155,10 +155,9 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
       const badge = document.createElement('span'), inspect = document.createElement('button');
       badge.className = 'query-tab-status'; inspect.className = 'secondary query-tab-action'; inspect.type = 'button';
       inspect.title = 'Open search tab'; inspect.setAttribute('aria-label', 'Open search tab');
-      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', width: '18', height: '18', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) icon.setAttribute(key, value);
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', 'M14 3h7v7M10 14 21 3M21 14v7H3V3h7'); icon.append(path); inspect.append(icon);
+      const icon = document.createElement('img');
+      icon.src = 'icons/open_source.svg'; icon.alt = ''; icon.width = icon.height = 18;
+      inspect.append(icon);
       const mark = document.createElement('button'), rerun = document.createElement('button');
       mark.type = rerun.type = 'button'; mark.className = rerun.className = 'secondary query-tab-action';
       mark.textContent = 'Mark as no results'; rerun.textContent = 'Rerun query';

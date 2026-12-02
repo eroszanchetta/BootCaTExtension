@@ -239,13 +239,12 @@ export function saveFailure(projectId, record, { advance = true } = {}) {
   });
 }
 // Compare the original filename to avoid attaching a result to a replaced document.
-export function saveLanguageCheck(projectId, url, filename, languageCheck, { manualRecheck = false } = {}) {
+export function saveLanguageCheck(projectId, url, filename, languageCheck, { revision } = {}) {
   return projectTransaction(projectId, ['documents'], 'readwrite', (tx, done, fail) => {
     const store = tx.objectStore('documents'), request = store.get(url);
     request.onsuccess = () => {
       const entry = request.result;
-      if (!entry?.doc || entry.doc.filename !== filename) { fail(new Error('Document changed. Recheck its language again.')); return; }
-      if (manualRecheck) entry.doc.manualInterventions = [...new Set([...manualActions(entry), 'language-recheck'])];
+      if (!entry?.doc || entry.doc.filename !== filename || (revision !== undefined && (entry.doc.editRevision || 0) !== revision)) { fail(new Error('Document changed. Reopen its details and try again.')); return; }
       entry.doc.extraction.languageCheck = languageCheck;
       saveOrderedEntry(tx, entry); done(entry);
     };

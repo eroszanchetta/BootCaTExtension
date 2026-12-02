@@ -14,8 +14,8 @@ test('manual actions survive later language checks, text edits and portable/corp
     let entry=await store.saveDocument(project.id,{url,filename,outcome:'downloaded'},{url,filename,textFilename:'corpus/source.txt',extraction},new Blob(['Source']));
     assert.deepEqual(manualActions(entry),[]);
     entry=await store.saveLanguageCheck(project.id,url,filename,{outcome:'mismatch'});
-    entry=await store.saveLanguageCheck(project.id,url,filename,{outcome:'disabled'},{manualRecheck:true});
-    assert.deepEqual(manualActions(entry),['language-recheck']);
+    entry=await store.saveLanguageCheck(project.id,url,filename,{outcome:'disabled'},{revision:0});
+    assert.deepEqual(manualActions(entry),[]);
     entry=await store.saveEditedText(project.id,url,{filename,revision:0},'Manual text',{...extraction,text:undefined,textSource:'manual',characters:11});
     assert.ok(manualActions(entry).includes('text-edit'));
     const restored=await openProjectArchive(await makeProjectArchive(await store.snapshotStoredProject(project)));

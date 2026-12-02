@@ -275,7 +275,7 @@ test('passive reassessment and external deletion remove stale row feedback witho
       url,
       current.doc.filename,
       { outcome: 'mismatch', target: 'ita', detected: 'eng', accepted: false },
-      { manualRecheck: true },
+      { revision: 0 },
     );
     const count = feedback.length;
     await app.focus();
@@ -429,7 +429,7 @@ test('another window clearing a language warning also clears its old recovery wa
       url,
       current.doc.filename,
       { outcome: 'disabled', target: 'none', checkedAt: 'later' },
-      { manualRecheck: true },
+      { revision: 0 },
     );
     const count = feedback.length;
     await app.focus();

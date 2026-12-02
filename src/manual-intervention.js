@@ -3,7 +3,6 @@ const labels = {
   'file-import': 'Imported file',
   'manual-text': 'Text supplied manually',
   'text-edit': 'Text edited manually',
-  'language-recheck': 'Language rechecked',
 };
 export function manualActions(entry) {
   const actions = new Set(

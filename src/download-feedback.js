@@ -5,7 +5,7 @@ const terminal = new Set(['finished', 'stopped', 'interrupted']);
 const originalIssues = value => value.failed + value.cancelled + value.flagged;
 export function feedbackIssues(value) { return value.state === 'finished' && Number.isSafeInteger(value.remainingIssues) ? value.remainingIssues : originalIssues(value); }
 export function downloadSummary(value) {
-  if (value.state === 'finished' && Number.isSafeInteger(value.remainingIssues)) return `${value.remainingIssues ? 'Finished with issues.' : (value.hadIssues || originalIssues(value)) ? 'All issues resolved.' : 'Finished.'} ${value.processed} of ${value.total} URLs processed.${value.remainingIssues ? ` ${value.remainingIssues} issue${value.remainingIssues === 1 ? '' : 's'} remaining.` : ''}`;
+  if (value.state === 'finished' && Number.isSafeInteger(value.remainingIssues)) return `${value.remainingIssues ? 'Finished with issues.' : (value.hadIssues || originalIssues(value)) ? 'All issues resolved.' : 'Finished.'} ${value.processed} of ${value.total} URLs processed.${value.remainingIssues ? ` ${value.remainingIssues} document${value.remainingIssues === 1 ? '' : 's'} need${value.remainingIssues === 1 ? 's' : ''} attention.` : ''}`;
   const counts = [`${value.processed} of ${value.total} URLs processed`, `${value.usable} usable text${value.usable === 1 ? '' : 's'}`];
   for (const [key, label] of [['failed', 'failed'], ['cancelled', 'cancelled'], ['flagged', 'language warning'], ['skipped', 'skipped']]) {
     if (value[key]) counts.push(`${value[key]} ${label}${key === 'flagged' && value[key] !== 1 ? 's' : ''}`);

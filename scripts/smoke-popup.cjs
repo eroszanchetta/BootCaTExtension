@@ -657,6 +657,13 @@ const assert = require('node:assert/strict');
         assert.equal(await workspace.locator('#preview-section, nav a[href="#preview-section"]').count(), 0);
         assert.equal(await workspace.locator('#preview-text').evaluate(text => text.readOnly), true);
         assert.equal(await workspace.locator('#text-review-save').isDisabled(), true);
+        await workspace.selectOption('#preview-language', 'eng');
+        await workspace.click('#save-preview-language');
+        await workspace.waitForFunction(() => document.querySelector('#text-review-status').textContent === 'Document language saved.');
+        await workspace.selectOption('#preview-language', '');
+        await workspace.click('#save-preview-language');
+        await workspace.waitForFunction(() => document.querySelector('#text-review-status').textContent === 'Automatic language detection restored.');
+
         const bounds = await workspace.locator('#text-review-dialog').boundingBox();
         assert.ok(bounds.height >= 600 && bounds.width >= 800, `${name}: comfortable desktop text dialog`);
         await workspace.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -747,9 +754,7 @@ const assert = require('node:assert/strict');
           const {updateManualIndicator}=await import('./manual-intervention.js');
           updateManualIndicator(document.querySelector('#hand-fixture'),{doc:{manualInterventions:['language-recheck']}});
         });
-        assert.equal(await hand.isVisible(),true,'WP2 retains the existing language-recheck hand meaning');
-        assert.equal(await hand.getAttribute('title'),'Language rechecked');
-        assert.equal(await hand.getAttribute('aria-label'),'Language rechecked');
+        assert.equal(await hand.isVisible(),false,'A language recheck does not mark a text edit');
         await workspace.evaluate(async()=>{
           const {updateManualIndicator}=await import('./manual-intervention.js');
           updateManualIndicator(document.querySelector('#hand-fixture'),{});

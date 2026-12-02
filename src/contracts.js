@@ -4,7 +4,7 @@
 // and storage boundaries; these types do not migrate or normalize saved data.
 
 /** @typedef {'ok' | 'failed' | 'unsupported'} ExtractionStatus */
-/** @typedef {{outcome: string, detected?: string, target?: string, uncertain?: boolean}} LanguageCheck */
+/** @typedef {{outcome: string, detected?: string, target?: string, uncertain?: boolean, manualLanguage?: string}} LanguageCheck */
 /** @typedef {{outcome: 'pass'|'short'|'long', minimumCharacters: number|null, maximumCharacters: number|null}} LengthCheck */
 /** @typedef {{status: ExtractionStatus, characters: number, warnings: string[], text?: string, rawText?: string, title?: string, extractor?: string|null, extractorVersion?: string|null, languageCheck?: LanguageCheck, lengthCheck?: LengthCheck, [field: string]: unknown}} ExtractionResult */
 /** @typedef {{url: string, filename: string, textFilename: string, originalTextFilename?: string, rawTextFilename?: string, extraction: ExtractionResult, editRevision?: number, captureId?: string, [field: string]: unknown}} CorpusDocument */

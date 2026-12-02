@@ -69,8 +69,9 @@ test('finished feedback follows current issues while keeping the original counts
   assert.equal(value.failed,1); assert.equal(value.remainingIssues,0); assert.equal(f.action.text,'✓');
   assert.match(downloadSummary(value),/All issues resolved/); assert.doesNotMatch(downloadSummary(value),/1 failed/);
   assert.match(downloadSummary({...value,remainingIssues:undefined}),/1 failed/);
-  entries.current.push({doc:{extraction:{status:'ok',languageCheck:{outcome:'mismatch',accepted:false}}}});
+  entries.current.push({doc:{extraction:{status:'ok',languageCheck:{outcome:'mismatch'},lengthCheck:{outcome:'long'}}}});
   await f.service.sync(); assert.equal(f.action.text,'!');
+  assert.match(downloadSummary(f.local[DOWNLOAD_FEEDBACK_KEY]), /1 document needs attention/);
   await f.send('dismiss'); entries.current=[]; await f.service.sync(); assert.equal(f.action.text,''); assert.equal(f.local[DOWNLOAD_FEEDBACK_KEY].acknowledged,true);
   await f.send('start',{total:1}); await f.send('finish',{state:'finished',processed:1,usable:1});
   entries.current=[{record:{outcome:'error'},doc:null}]; await f.service.sync(); assert.equal(f.action.text,'!');
