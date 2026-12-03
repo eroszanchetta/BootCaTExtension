@@ -24,7 +24,15 @@ export function initWorkspaceSections() {
   }
   for (const id of sectionIds) {
     const panel = document.getElementById(id)?.querySelector('details.workspace-panel');
-    if (panel) panel.open = id === 'project-section';
+    if (!panel) continue;
+    panel.open = id === 'project-section';
+    const summary = panel.querySelector?.(':scope > summary');
+    if (summary) effects.listen(summary, 'click', event => {
+      if (event.defaultPrevented) return;
+      if (panel.open) { beginWorkspaceNavigation(root); return; }
+      event.preventDefault();
+      openWorkspaceSection(id, { scroll: true });
+    });
   }
   for (const panel of document.querySelectorAll('details[data-default-collapsed]')) panel.open = false;
   for (const link of document.querySelectorAll('a[href^="#"]')) {

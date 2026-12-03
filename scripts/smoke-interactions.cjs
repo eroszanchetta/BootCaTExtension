@@ -6,7 +6,7 @@ const { withStaticServer, withBrowserPages, runScenarios } = require('./browser/
 // Isolated controller checks complement the complete extension workflows. Use
 // the real production CSS and modules, with no preceding scenario's UI state.
 const markup = `<!doctype html><html><head><link rel="stylesheet" href="/src/styles.css"></head><body>
-<header class="workspace-header" style="height:65px;position:sticky;top:0;background:white;z-index:5">Navigation</header>
+<header class="workspace-header" style="height:65px;position:sticky;top:0;background:white;z-index:5"><a href="#review-section">Corpus Builder</a></header>
 <input id="typing" aria-label="Keep typing"><button id="show-imported-document" hidden>Show document</button>
 <section id="project-section"><details class="workspace-panel"><summary>Project</summary><span id="export-focus-area"><button id="export">Export corpus</button></span></details></section>
 <div style="height:900px"></div>
@@ -141,6 +141,20 @@ const scenarios = [
     await page.mouse.move(10, 250);
     await page.mouse.wheel(0, 400);
     await page.waitForFunction(y => scrollY > y, before);
+  }) },
+  { name: 'section-summary-matches-menu-scroll', run: () => pages(async page => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const section = page.locator('#review-section');
+    const summary = section.locator('summary');
+    await page.locator('.workspace-header a').click();
+    await page.waitForFunction(() => Math.abs(document.querySelector('#review-section').getBoundingClientRect().top - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)) < 2);
+    const menuTop = await section.evaluate(element => element.getBoundingClientRect().top);
+    await summary.click();
+    assert.equal(await section.locator('details').evaluate(panel => panel.open), false);
+    await page.evaluate(() => scrollBy(0, -180));
+    await summary.press('Enter');
+    await page.waitForFunction(top => Math.abs(document.querySelector('#review-section').getBoundingClientRect().top - top) < 2, menuTop);
+    assert.equal(await summary.evaluate(element => element === document.activeElement), true);
   }) },
   { name: 'dialog-keyboard-decisions-and-focus-restoration', run: () => pages(async page => {
     await page.evaluate(() => {

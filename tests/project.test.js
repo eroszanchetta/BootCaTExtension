@@ -49,8 +49,10 @@ test('collected URLs append automatically, defer during downloads and preserve m
   running = true;
   notify({ collections: { newValue: [collection, { ...collection, id: 'two', results: [{ url: 'https://later.test/' }] }] } }, 'local');
   assert.equal(get('urls').value, 'https://manual.test/');
+  assert.match(get('query-status').textContent, /after the current batch finishes/);
   running = false; vm.runInContext('search.flush()', context);
   assert.equal(get('urls').value, 'https://manual.test/\nhttps://later.test/');
+  assert.match(get('query-status').textContent, /URL added to your project/);
 });
 
 test('project dialog cancels without clearing, requires a name, and submits named reset with project identity', async () => {

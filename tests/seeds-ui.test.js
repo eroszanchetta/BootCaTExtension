@@ -100,7 +100,7 @@ test('batch opening can stop or report partial failures while individual query l
   const opening = app.click('open-all-queries'); assert.equal(app.ui.isBusy(), true); await new Promise(resolve => setImmediate(resolve));
   app.click('stop-query-tabs'); release(); await opening;
   assert.equal(app.opened.length, 1); assert.match(app.get('query-status').textContent, /Stopped.*1 of 3/);
-  assert.equal(app.get('open-all-queries').textContent, 'Run missing queries (2)');
+  assert.equal(app.get('open-all-queries-label').textContent, 'Run missing queries (2)');
   await app.click('open-all-queries'); assert.equal(app.opened.length, 3); assert.equal(app.get('open-all-queries').disabled, true);
   const failing = fixture({ draft: { preparedQueries: ['first', 'second', 'third'] }, open: async (_, index) => { if (index === 1) throw new Error('Tab refused'); } });
   await failing.click('open-all-queries'); assert.equal(failing.opened.length, 1);
@@ -267,18 +267,18 @@ test('site edits update queries, validate the correct field, restore saved input
 test('batch controls disable immediately, skip open/collected queries, and enable only missing uncollected tabs', async () => {
   let release; const pending = new Promise(resolve => { release = resolve; });
   const app = fixture({ draft: { preparedQueries: ['first', 'second', 'third'] }, open: async () => pending });
-  assert.equal(app.get('open-all-queries').textContent, 'Run all queries');
+  assert.equal(app.get('open-all-queries-label').textContent, 'Run all queries');
   const opening = app.click('open-all-queries');
   assert.equal(app.get('open-all-queries').disabled, true);
   await app.click('open-all-queries');
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(app.get('open-all-queries').textContent, 'Opening queries…');
+  assert.equal(app.get('open-all-queries-label').textContent, 'Opening queries…');
   release(); await opening; assert.equal(app.opened.length, 3);
-  assert.equal(app.get('open-all-queries').textContent, 'No queries to open');
+  assert.equal(app.get('open-all-queries-label').textContent, 'No queries to open');
   assert.equal(app.get('open-all-queries').disabled, true);
   await app.click('open-all-queries'); assert.equal(app.opened.length, 3);
   app.setState({ tabs: [{ engine: 'google', query: 'first', tabId: 1, status: 'attention' }], history: [{ engine: 'google', query: 'second', status: 'collected' }, { engine: 'google', query: 'third', status: 'closed' }] });
-  assert.equal(app.get('open-all-queries').textContent, 'Run missing queries (1)');
+  assert.equal(app.get('open-all-queries-label').textContent, 'Run missing queries (1)');
   assert.equal(app.get('open-all-queries').disabled, false);
   await app.click('open-all-queries');
   assert.equal(new URL(app.opened.at(-1).url).searchParams.get('q'), 'third');
@@ -288,14 +288,14 @@ test('batch controls disable immediately, skip open/collected queries, and enabl
 test('restored workspaces wait for authoritative state and ignore an older opening reply after a closure', () => {
   const app = fixture({ unready: true, draft: { preparedQueries: ['first'] } });
   assert.equal(app.get('open-all-queries').disabled, true);
-  assert.equal(app.get('open-all-queries').textContent, 'Checking query tabs…');
+  assert.equal(app.get('open-all-queries-label').textContent, 'Checking query tabs…');
   app.setState({ revision: 3, tabs: [], history: [{ engine: 'google', query: 'first', status: 'closed' }] });
-  assert.equal(app.get('open-all-queries').textContent, 'Run missing queries (1)');
+  assert.equal(app.get('open-all-queries-label').textContent, 'Run missing queries (1)');
   app.setState({ revision: 2, tabs: [{ engine: 'google', query: 'first', tabId: 1, status: 'loaded' }], history: [] });
   assert.equal(app.get('open-all-queries').disabled, false);
   app.setState({ revision: 4, tabs: [], history: [{ engine: 'google', query: 'first', status: 'collected' }] });
   assert.equal(app.get('open-all-queries').disabled, true);
-  assert.match(app.get('query-run-hint').textContent, /All queries are completed/);
+  assert.match(app.get('query-status').textContent, /All queries are completed/);
 });
 
 test('a tab opened in another window during confirmation is skipped by the background request', async () => {

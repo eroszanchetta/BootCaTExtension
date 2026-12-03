@@ -92,7 +92,7 @@ export function initURLListUI({
     return node;
   }
 
-  function render() {
+  function render({ updateOptions = root.activeElement !== statusFilter } = {}) {
     const { errors } = parseURLs(input.value);
     const items = entries.filter((item) =>
       statusFilter.value === 'deleted' ? item.deleted : !item.deleted,
@@ -100,21 +100,24 @@ export function initURLListUI({
     const activeCount =
       statusFilter.value === 'deleted' ? entries.length - items.length : items.length;
     const visible = filterCorpusItems(items, urlFilter.value, statusFilter.value, isProcessing);
-    const counts = { '': 0, attention: 0 };
     const query = urlFilter.value.trim().toLowerCase();
-    for (const item of entries) {
-      if (!item.url.toLowerCase().includes(query)) continue;
-      const status = corpusItemStatus(item, isProcessing(item.url));
-      counts[status] = (counts[status] || 0) + 1;
-      if (status !== 'deleted') counts['']++;
-      if (corpusStatuses[status].attention) counts.attention++;
-    }
-    for (const option of statusFilter.options || []) {
-      const status = corpusStatuses[option.value];
-      const label =
-        status?.label || (option.value === 'attention' ? 'Needs attention' : 'All statuses');
-      const text = `${label} (${(counts[option.value] || 0).toLocaleString()})`;
-      if (option.textContent !== text) option.textContent = text;
+    // Keep the native menu stable while the user is choosing a status.
+    if (updateOptions) {
+      const counts = { '': 0, attention: 0 };
+      for (const item of entries) {
+        if (!item.url.toLowerCase().includes(query)) continue;
+        const status = corpusItemStatus(item, isProcessing(item.url));
+        counts[status] = (counts[status] || 0) + 1;
+        if (status !== 'deleted') counts['']++;
+        if (corpusStatuses[status].attention) counts.attention++;
+      }
+      for (const option of statusFilter.options || []) {
+        const status = corpusStatuses[option.value];
+        const label =
+          status?.label || (option.value === 'attention' ? 'Needs attention' : 'All statuses');
+        const text = `${label} (${(counts[option.value] || 0).toLocaleString()})`;
+        if (option.textContent !== text) option.textContent = text;
+      }
     }
     const filtering = !!(query || statusFilter.value);
     resetFilters.disabled = !filtering;
@@ -263,6 +266,7 @@ export function initURLListUI({
   });
   urlFilter.addEventListener('input', render);
   statusFilter.addEventListener('change', render);
+  statusFilter.addEventListener('blur', () => render({ updateOptions: true }));
   return {
     render(items) {
       entries = items;

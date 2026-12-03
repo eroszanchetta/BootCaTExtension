@@ -186,10 +186,10 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await assertCollapsed();
     assert.equal(await page.inputValue('#engine'), 'ecosia', 'fresh projects start with Ecosia');
     await page.locator('nav a[href="#search-section"]').click();
-    await page.waitForFunction(() => document.querySelector('#engine-default-status').textContent.includes('Ecosia'));
+    await page.waitForFunction(() => !document.querySelector('#engine-default-status').textContent);
     assert.equal(await page.locator('#make-default-engine').isDisabled(), true);
     await page.selectOption('#engine', 'google'); await page.click('#make-default-engine');
-    await page.waitForFunction(() => document.querySelector('#engine-default-status').textContent.includes('Google') && document.querySelector('#make-default-engine').disabled);
+    await page.waitForFunction(() => !document.querySelector('#engine-default-status').textContent && document.querySelector('#make-default-engine').disabled);
     await page.reload(); await assertCollapsed();
     assert.equal(await page.inputValue('#engine'), 'google', 'project selection survives reload');
     assert.equal(await page.locator('.workspace-panel').count(), 4);
@@ -419,7 +419,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     } catch (error) {
       console.error('Query collection state:', JSON.stringify(await page.evaluate(async () => {
         const ext = globalThis.browser ?? chrome, projectId = (await ext.runtime.sendMessage({ type: 'get-project' })).project.id;
-        return { queryStatus: document.querySelector('#query-status').textContent, tabStatus: document.querySelector('#project-tab-status').textContent, badges: [...document.querySelectorAll('.query-tab-status')].map(badge => badge.textContent), state: await ext.runtime.sendMessage({ type: 'get-project-search-tabs', projectId }) };
+        return { queryStatus: document.querySelector('#query-status').textContent, badges: [...document.querySelectorAll('.query-tab-status')].map(badge => badge.textContent), state: await ext.runtime.sendMessage({ type: 'get-project-search-tabs', projectId }) };
       })));
       throw error;
     }
@@ -429,7 +429,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     assert.equal(await page.locator('#prepared-queries [aria-label="Open search tab"]').first().innerText(), '');
     assert.deepEqual(await page.locator('#prepared-queries [aria-label="Open search tab"] img').evaluateAll(icons => icons.map(icon => icon.getAttribute('src'))), ['icons/open_source.svg', 'icons/open_source.svg']);
     await individual.close(); await page.bringToFront();
-    await page.waitForFunction(() => document.querySelector('#project-tab-count').textContent.startsWith('0 of 0'));
+    await waitProjectTabsReady(0);
     assert.match(await page.locator('#prepared-queries .query-tab-status').first().innerText(), /Collected/);
     console.log('Leading badge/open icon, popup collection status and manual-close retention passed.');
     await page.waitForFunction(() => document.querySelector('#open-all-queries').textContent === 'Run missing queries (1)' && !document.querySelector('#open-all-queries').disabled);
@@ -469,13 +469,15 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     }
     const unrelatedSearch = await context.newPage(); await unrelatedSearch.goto(pdfOrigin + '/search-fixture?q=unrelated');
     await page.bringToFront();
-    await page.waitForFunction(() => document.querySelector('#project-tab-count').textContent.startsWith('1 of 1 project search tabs loaded.'));
+    await page.locator('#collect-project-tabs:enabled').waitFor();
     await waitProjectTabsReady(1);
     await page.locator('#review-section .workspace-panel').evaluateAll(panels => panels.forEach(panel => { panel.open = false; }));
     const closedBatchPages = batchPages.map(tab => tab.waitForEvent('close'));
     await page.click('#collect-project-tabs'); await Promise.all(closedBatchPages);
-    await page.waitForFunction(() => document.querySelector('#project-tab-status').textContent.startsWith('Finished.') && !document.querySelector('#project-tab-status').textContent.includes('0 tabs closed'));
-    assert.match(await page.locator('#project-tab-status').innerText(), /1 result page saved; 1 tab closed/);
+    await page.waitForFunction(() => document.querySelector('#query-status').textContent.startsWith('Finished.') && !document.querySelector('#query-status').textContent.includes('0 tabs closed'));
+    assert.match(await page.locator('#query-status').innerText(), /1 result page saved; 1 tab closed/);
+    assert.equal(await page.locator('#search-section #query-status').count(), 1);
+    assert.equal(await page.locator('#project-tab-count, #project-tab-status, #collection-status, .collection-details').count(), 0);
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), true);
     await page.waitForFunction(() => document.querySelector('#review-section .workspace-panel').open);
     await assertSectionPosition('review-section');
@@ -504,11 +506,11 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     const loadingCreated = context.waitForEvent('page', { predicate: () => loadingPages.length >= 2 });
     await clickConfirmed('#open-all-queries'); await loadingCreated; context.off('page', recordLoading);
     await Promise.all(loadingPages.map(tab => tab.waitForURL(url => url.origin === pdfOrigin && url.pathname === '/search-fixture', { waitUntil: 'commit' })));
-    await page.waitForFunction(() => document.querySelector('#project-tab-count').textContent.startsWith('0 of 2 project search tabs loaded.'));
+    await page.waitForFunction(() => document.querySelectorAll('.query-tab-status[data-status=loading]').length === 2);
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), true);
     assert.equal(await page.locator('.query-tab-status[data-status="loading"]').count(), 2);
     await loadingPages.find(tab => new URL(tab.url()).searchParams.get('q') === 'close while loading').close();
-    await page.waitForFunction(() => document.querySelector('#project-tab-count').textContent.startsWith('0 of 1 project search tabs loaded.'));
+    await page.waitForFunction(() => document.querySelectorAll('.query-tab-status[data-status=loading]').length === 1);
     assert.match(await page.locator('#prepared-queries li').nth(1).innerText(), /Closed without collecting/);
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), true);
     pendingSearchResponses.get('delayed')();
@@ -516,7 +518,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     assert.match(await page.locator('#prepared-queries li').first().innerText(), /Loaded/);
     await page.locator('#prepared-queries [aria-label="Open search tab"]').first().click(); await page.bringToFront();
     await page.click('#collect-project-tabs');
-    await page.waitForFunction(() => document.querySelector('#prepared-queries .query-tab-status').dataset.status === 'collected' && document.querySelector('#project-tab-status').textContent.startsWith('Finished.'));
+    await page.waitForFunction(() => document.querySelector('#prepared-queries .query-tab-status').dataset.status === 'collected' && document.querySelector('#query-status').textContent.startsWith('Finished.'));
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), true);
     console.log('Loading indicators, manual closure, loaded-only readiness, focus and collected query history passed.');
     await page.fill('#tuples', 'captcha\npartial\nmoved'); await page.click('#prepare-queries');
@@ -527,10 +529,10 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.waitForFunction(() => document.querySelector('#query-status').textContent.startsWith('Opened 3 search tabs.'));
     const movedPage = troublePages.find(tab => new URL(tab.url()).searchParams.get('q') === 'moved'); await movedPage.goto(pdfOrigin + '/login');
     await page.bringToFront();
-    await page.waitForFunction(() => document.querySelector('#project-tab-count').textContent.startsWith('2 of 2 project search tabs loaded.'));
+    await page.locator('#collect-project-tabs:enabled').waitFor();
     await waitProjectTabsReady(2);
     await page.click('#collect-project-tabs');
-    await page.waitForFunction(() => document.querySelector('#project-tab-status').textContent.startsWith('Finished.') && document.querySelector('#project-tab-status').textContent.includes('1 result page saved; 0 tabs closed'));
+    await page.waitForFunction(() => document.querySelector('#query-status').textContent.startsWith('Finished.') && document.querySelector('#query-status').textContent.includes('1 result page saved; 0 tabs closed'));
     assert.ok(troublePages.every(tab => !tab.isClosed())); assert.equal(unrelatedSearch.isClosed(), false);
     assert.match(await page.locator('#prepared-queries .query-tab-status').allTextContents().then(items => items.join(' ')), /Needs attention/);
     assert.equal(await page.locator('.query-tab-status[data-status="attention"]').count(), 2);
@@ -540,13 +542,13 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await captchaPage.reload(); await page.bringToFront(); await waitProjectTabsReady(2);
     await page.waitForFunction(() => !document.querySelector('#collect-project-tabs').disabled);
     const captchaClosed = captchaPage.waitForEvent('close'); await page.click('#collect-project-tabs'); await captchaClosed;
-    await page.waitForFunction(() => document.querySelector('#project-tab-status').textContent.startsWith('Finished.') && document.querySelector('#prepared-queries .query-tab-status').dataset.status === 'collected' && !document.querySelector('#collect-project-tabs').disabled);
+    await page.waitForFunction(() => document.querySelector('#query-status').textContent.startsWith('Finished.') && document.querySelector('#prepared-queries .query-tab-status').dataset.status === 'collected' && !document.querySelector('#collect-project-tabs').disabled);
     assert.match(await page.locator('#prepared-queries li').first().innerText(), /Collected/);
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), false);
 
     await startNewProject();
     await page.selectOption('#project-dialog-language', 'none'); await page.fill('#project-dialog-name', 'Tab reset project'); await submitProject();
-    await page.waitForFunction(() => !document.querySelector('#urls').disabled && document.querySelector('#project-tab-count').textContent.startsWith('0 of 0 project search tabs loaded.'));
+    await waitProjectTabsReady(0);
     await assertCollapsed(); await openPanels();
     await openSearchOptions();
     await page.fill('#excluded-sites', '');
@@ -731,7 +733,17 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await parallelWorkspace.locator('#floating-pause').isDisabled(), true);
     assert.equal(await parallelWorkspace.locator('#header-download-count').innerText(), 'Downloading 1/5');
     assert.equal(await parallelWorkspace.locator('#export').isDisabled(), true);
-    await page.bringToFront();
+    await page.bringToFront(); await openBuilder();
+    for (const [status, expected] of [['processing', [concurrentURLs[3]]], ['ready', [concurrentURLs[0]]], ['attention', concurrentURLs.slice(1, 3)], ['pending', [concurrentURLs[4]]]]) {
+      await page.selectOption('#corpus-status-filter', status);
+      assert.deepEqual(await page.locator('#url-items li a').evaluateAll(links => links.map(link => link.href)), expected);
+    }
+    await parallelWorkspace.locator('#review-section > details > summary').click();
+    await parallelWorkspace.waitForFunction(url => document.querySelector('#url-items li[data-status=processing] a')?.href === url, concurrentURLs[3]);
+    await parallelWorkspace.selectOption('#corpus-status-filter', 'processing');
+    assert.deepEqual(await parallelWorkspace.locator('#url-items li a').evaluateAll(links => links.map(link => link.href)), [concurrentURLs[3]]);
+    await parallelWorkspace.selectOption('#corpus-status-filter', '');
+    await page.selectOption('#corpus-status-filter', '');
     const goodRow = page.locator('#url-items li[data-status=ready]').filter({ has: page.locator(`a[href="${concurrentURLs[0]}"]`) });
     await goodRow.locator('.preview-button').click(); await page.locator('#text-review-edit').waitFor({ state: 'visible' });
     await page.click('#text-review-edit');
@@ -759,8 +771,18 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.waitForFunction(() => document.querySelector('#document-import-status').textContent === 'Download recovered');
     await closeTextReview();
     assert.equal(pendingCorpusResponses.has('blocked'), true);
+    const statusFilter = page.locator('#corpus-status-filter');
+    await statusFilter.focus(); await statusFilter.selectOption('pending');
+    const pendingOption = statusFilter.locator('option[value=pending]');
+    assert.equal(await pendingOption.textContent(), 'Pending (1)');
     await search.goto(concurrentURLs[4]);
     assert.equal((await page.evaluate(tabId => (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'save-page', tabId }), tabId)).ok, true);
+    await page.waitForFunction(() => !document.querySelector('#url-items li'));
+    assert.equal(await statusFilter.inputValue(), 'pending', 'a moving queue must preserve the chosen filter');
+    assert.equal(await pendingOption.textContent(), 'Pending (1)', 'download updates must not rewrite a focused menu');
+    await page.locator('#corpus-url-filter').focus();
+    assert.equal(await pendingOption.textContent(), 'Pending (0)');
+    await statusFilter.selectOption('');
     await page.waitForFunction(url => [...document.querySelectorAll('#url-items li[data-status=ready] a')].some(link => link.href === url), concurrentURLs[4]);
     await parallelWorkspace.waitForFunction(() => document.querySelectorAll('#url-items li[data-status=ready]').length === 4);
     pendingCorpusResponses.get('blocked')();
@@ -1526,9 +1548,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.waitForFunction(async () => { const ext = globalThis.browser ?? chrome; const { project } = await ext.runtime.sendMessage({ type: 'get-project' }); const state = await ext.runtime.sendMessage({ type: 'get-project-search-tabs', projectId: project.id }); return state.blocked === 2 && state.loading === 0 && state.loaded === 1; });
     await page.click('#collect-project-tabs');
     try {
-    await page.waitForFunction(() => document.querySelector('#project-tab-count').textContent.startsWith('0 of 2') && document.querySelector('#stop-project-tabs').hidden);
+    await page.waitForFunction(() => document.querySelector('#query-status').textContent.startsWith('Finished.') && document.querySelector('#collect-project-tabs').disabled && document.querySelector('#stop-project-tabs').hidden);
     } catch (error) {
-      console.log('Challenge batch diagnostics:', JSON.stringify(await page.evaluate(async () => { const ext = globalThis.browser ?? chrome; const { project } = await ext.runtime.sendMessage({ type: 'get-project' }); return { state: await ext.runtime.sendMessage({ type: 'get-project-search-tabs', projectId: project.id }), count: document.querySelector('#project-tab-count').textContent, status: document.querySelector('#project-tab-status').textContent }; })));
+      console.log('Challenge batch diagnostics:', JSON.stringify(await page.evaluate(async () => { const ext = globalThis.browser ?? chrome; const { project } = await ext.runtime.sendMessage({ type: 'get-project' }); return { state: await ext.runtime.sendMessage({ type: 'get-project-search-tabs', projectId: project.id }), status: document.querySelector('#query-status').textContent }; })));
       throw error;
     }
     const blockedPages = context.pages().filter(tab => tab.url().startsWith(pdfOrigin + '/ecosia-fixture'));

@@ -40,7 +40,8 @@ export function initProjectUI({ onReset, onRename, onSaveProject = async () => {
     cancel.disabled = false;
     document.getElementById('project-dialog-description').textContent = mode === 'new' ? 'Choose a name for your new corpus project.' : 'Choose a new name for this project.';
     document.getElementById('project-dialog-language-fields').hidden = mode === 'name' && project?.nameConfirmed === true;
-    submit.textContent = mode === 'new' ? 'Create project' : 'Rename';
+    document.getElementById('project-dialog-submit-label').textContent = mode === 'new' ? 'Create project' : 'Rename';
+    document.getElementById('project-dialog-submit-icon').src = mode === 'new' ? 'icons/project_new.svg' : 'icons/project_rename.svg';
     if (!dialog.open) dialog.showModal();
     dialogName.focus();
   }
@@ -82,6 +83,7 @@ export function initProjectUI({ onReset, onRename, onSaveProject = async () => {
         title: 'Create a new project',
         message: 'Creating a new project closes the current one. Save the current project if you want to reopen it later.',
         confirmLabel: 'Create new Project',
+        confirmIcon: 'project_new.svg',
         destructive: true,
       });
       if (approved && !changingProject && project?.id === currentId) showDialog('new');
@@ -127,7 +129,7 @@ export function initProjectUI({ onReset, onRename, onSaveProject = async () => {
     if (!project || saving || changingProject) return;
     const closingId = project.id;
     let approved;
-    try { approved = await confirmReplacement({ title: 'Close project?', message: 'Closing removes the current project from BootCaT. Save it first if you want to reopen it later.', confirmLabel: 'Close project', destructive: true }); }
+    try { approved = await confirmReplacement({ title: 'Close project?', message: 'Closing removes the current project from BootCaT. Save it first if you want to reopen it later.', confirmLabel: 'Close project', confirmIcon: 'project_close.svg', destructive: true }); }
     catch (error) { status.textContent = error.message; return; }
     if (!approved || changingProject || project?.id !== closingId) return;
     saving++; controls();
