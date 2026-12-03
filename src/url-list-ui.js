@@ -98,6 +98,25 @@ export function initURLListUI({
     const activeCount =
       statusFilter.value === 'deleted' ? entries.length - items.length : items.length;
     const visible = filterCorpusItems(items, urlFilter.value, statusFilter.value, isProcessing);
+    const counts = { '': 0, attention: 0 };
+    const query = urlFilter.value.trim().toLowerCase();
+    for (const item of entries) {
+      if (!item.url.toLowerCase().includes(query)) continue;
+      const status = corpusItemStatus(item, isProcessing(item.url));
+      counts[status] = (counts[status] || 0) + 1;
+      if (status !== 'deleted') counts['']++;
+      if (corpusStatuses[status].attention) counts.attention++;
+    }
+    for (const option of statusFilter.options || []) {
+      const status = corpusStatuses[option.value];
+      const label = status
+        ? `${status.icon}  ${status.label}`
+        : option.value === 'attention'
+          ? '⚠  Needs attention'
+          : 'All statuses';
+      const text = `${label} (${(counts[option.value] || 0).toLocaleString()})`;
+      if (option.textContent !== text) option.textContent = text;
+    }
     editButton.disabled = !canEdit();
     get('urls-counter').textContent =
       `${visible.length.toLocaleString()} of ${items.length.toLocaleString()} item${items.length === 1 ? '' : 's'}`;
@@ -146,8 +165,15 @@ export function initURLListUI({
       const badge = iconControl(
         root.createElement('span'),
         corpusStatuses[status].label,
-        corpusStatuses[status].icon,
+        status === 'pending' ? null : corpusStatuses[status].icon,
       );
+      if (status === 'pending') {
+        const icon = root.createElement('img');
+        icon.src = 'icons/pending.svg';
+        icon.alt = '';
+        icon.width = icon.height = 18;
+        badge.append(icon);
+      }
       badge.dataset.status = status;
       badge.setAttribute('role', 'img');
       badge.tabIndex = 0;
@@ -182,6 +208,7 @@ export function initURLListUI({
       remove.type = 'button';
       remove.classList.toggle('delete-button', !item.deleted);
       if (item.deleted) {
+        remove.classList.toggle('restore-button', true);
         const icon = root.createElement('img');
         icon.src = 'icons/restore_item.svg';
         icon.alt = '';

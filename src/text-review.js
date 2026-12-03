@@ -1,3 +1,4 @@
+import { createTrashIcon } from './trash-icon.js';
 import { corpusItemStatus, corpusStatuses } from './corpus-items.js';
 import { bindImportFileDrop } from './import-file-drop.js';
 import { recoveredTextOutcome } from './operation-feedback.js';
@@ -25,11 +26,14 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
   const edit = el('text-review-edit'), save = el('text-review-save'), close = el('text-review-close'), status = el('text-review-status');
   const retry = el('item-retry'), importFile = el('item-import');
   const confirmLanguage = el('confirm-preview-language'), deleteItem = el('preview-delete');
+  deleteItem.append(createTrashIcon(root));
   const assessment = el('preview-assessment-status'), meta = el('preview-meta');
   let current = null, baseText = '', editing = false, loading = false, saving = false, opened = false, generation = 0, confirming = false;
   const dirty = () => editing && text.value !== baseText;
   function controls() {
-    edit.textContent = editing ? 'Cancel' : 'Edit';
+    const editLabel = editing ? 'Cancel' : 'Edit';
+    edit.setAttribute('aria-label', editLabel);
+    edit.setAttribute('data-tooltip', editLabel);
     edit.classList.toggle('danger', editing);
     edit.classList.toggle('secondary', !editing);
     const item = current?.entry, available = !!item?.doc;
@@ -44,7 +48,10 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     confirmLanguage.hidden = !!item?.deleted || item?.doc?.extraction.status !== 'ok' || !hasLanguageWarning(item?.doc?.extraction) || getLanguage() === 'none';
     confirmLanguage.disabled = editing || loading || saving || isRunning(item?.url);
     deleteItem.hidden = !item || !onDelete;
-    deleteItem.textContent = item?.deleted ? 'Restore item' : 'Delete item';
+    const deleteLabel = item?.deleted ? 'Restore item' : 'Delete item';
+    deleteItem.setAttribute('aria-label', deleteLabel);
+    deleteItem.setAttribute('data-tooltip', deleteLabel);
+    deleteItem.classList.toggle('restore-button', !!item?.deleted);
     deleteItem.disabled = editing || loading || saving || isRunning(item?.url);
     edit.disabled = !!item?.deleted || !available || loading || saving || (!editing && isRunning(item.url));
     save.disabled = loading || saving || isRunning(current?.entry.url) || !dirty(); close.disabled = saving || confirming;
