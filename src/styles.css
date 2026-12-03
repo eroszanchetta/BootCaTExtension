@@ -283,7 +283,8 @@ section { scroll-margin-top: 0; }
 .settings-close { flex: 0 0 36px; padding: 6px; font-size: 1.6rem; line-height: 1; color: #29495d; background: transparent; border: 0; }
 
 .corpus-item-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-block: .75rem; }
-.corpus-item-filters label { display: grid; gap: .25rem; }
+.corpus-item-filters label { display: grid; gap: .25rem; margin: 0; min-width: 0; }
+.corpus-item-filters label:first-child { flex: 1 1 8rem; max-width: 10rem; }
 .corpus-item-filters input, .corpus-item-filters select { max-width: 100%; }
 #url-items .url-item { grid-template-columns: auto minmax(0, 1fr) auto; cursor: pointer; }
 #url-items .url-item a { grid-column: auto; }
@@ -311,3 +312,11 @@ button.corpus-item-title:hover { text-decoration: underline; }
 #project-replace-dialog { width: min(660px, calc(100% - 24px)); }
 #project-replace-dialog .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
 #project-replace-dialog .actions button { padding-inline: .5rem; }
+
+#urls-counter { align-self: end; padding-block-end: .65rem; }
+button.restore-button, button.restore-button:enabled:hover { background: transparent; border-color: transparent; }
+#preview-delete img, #preview-delete.restore-button svg,
+#text-review-edit:not(.danger) span, #text-review-edit.danger img { display: none; }
+#preview-delete.restore-button img { display: block; }
+.text-review-footer button.corpus-icon-control { min-width: 2.5rem; min-height: 2.5rem; padding: .4rem; }
+.text-review-footer .corpus-icon-control::after { inset-block: auto 100%; }
