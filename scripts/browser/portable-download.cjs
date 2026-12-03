@@ -18,7 +18,7 @@ async function checkProjectDownload({ page, name, origin, downloads }) {
     const project = (await s.storedProjectState()).project;
     return { ok: true, token: await stageProject(await s.snapshotStoredProject(project)) };
   }));
-  await page.setContent('<button id="save-project">Save Project</button><input id="project-file-picker" type="file" hidden><div id="project-save-feedback"><p id="project-file-status"></p><button id="project-download-again" hidden>Download again</button></div>');
+  await page.setContent('<button id="save-project">Save Project</button><input id="project-file-picker" type="file" hidden><div id="project-save-feedback"><p id="project-file-status"></p></div>');
   await page.evaluate(async project => {
     globalThis.chrome = { runtime: { sendMessage: message => {
       if (message.type !== 'prepare-project-save') throw new Error('Unexpected request');

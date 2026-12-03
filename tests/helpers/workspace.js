@@ -192,7 +192,10 @@ export async function workspace(projectId, options = {}) {
       createTextNode: (text) => ({ textContent: text }),
       body: new Element(),
     },
-    confirmAction: async () => confirm,
+    confirmAction: async (request) =>
+      request.title === 'Recheck saved texts?'
+        ? (options.confirmLanguageRecheck?.(request) ?? false)
+        : confirm,
     window: {
       location: { reload() {} },
       addEventListener(type, fn) {

@@ -90,3 +90,35 @@ test('confirming corpus language clears only the language warning and survives r
     assert.equal(app.get('confirm-preview-language').hidden, true);
   } finally { delete globalThis.indexedDB; }
 });
+
+test('changing the project language offers to recheck only when usable texts are saved', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    const prompts = [];
+    let accept = false;
+    const app = await workspace('language-prompt', {
+      extractor: async () => extracted(english),
+      confirmLanguageRecheck: request => { prompts.push(request); return accept; },
+    });
+    const change = async value => {
+      await app.input('project-language', value);
+      await app.get('project-language').handlers.change();
+    };
+    assert.equal(app.get('recheck-language').disabled, true);
+    await change('eng');
+    assert.equal(prompts.length, 0);
+    await app.input('urls', 'https://example.org/');
+    await app.click('start');
+    assert.equal(app.get('recheck-language').disabled, false);
+    await change('ita');
+    assert.match(prompts[0].message, /Italian/);
+    const readCheck = async () => (await storage.loadWorkspace('language-prompt')).entries[0].doc.extraction.languageCheck;
+    assert.equal((await readCheck()).target, 'eng');
+    assert.equal(app.get('language-status').textContent, '');
+    accept = true;
+    await change('fra');
+    assert.match(prompts[1].message, /French/);
+    assert.equal((await readCheck()).target, 'fra');
+    assert.equal(app.fetched.length, 1);
+  } finally { delete globalThis.indexedDB; }
+});
