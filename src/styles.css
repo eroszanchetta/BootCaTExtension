@@ -166,7 +166,7 @@ section { scroll-margin-top: 0; }
 .project-name-row input[readonly] { background: #eef5f9; }
 .project-controls { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px; }
 .project-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.project-button svg { width: 21px; height: 21px; flex: 0 0 21px; }
+.project-button :is(svg, img) { width: 21px; height: 21px; flex: 0 0 21px; }
 .project-export { margin-top: 22px; padding-top: 18px; border-top: 1px solid #c4d8e7; }
 @media(max-width:480px) { .project-controls .project-button { flex: 1 1 42%; } }
 
@@ -185,7 +185,8 @@ section { scroll-margin-top: 0; }
 #query-status:empty, #query-run-hint:empty { display: none; }
 
 #project-save-feedback.saved { margin-top: 16px; padding: 12px 16px; border-left: 4px solid #28753e; border-radius: 6px; background: #ecfdf3; color: #14532d; }
-#project-save-feedback.saved p { color: inherit; margin: 0 0 10px; }
+#project-save-feedback.saved p { color: inherit; margin: 0; }
+#project-file-status:empty { display: none; }
 
 
 
@@ -314,9 +315,15 @@ button.corpus-item-title:hover { text-decoration: underline; }
 #project-replace-dialog .actions button { padding-inline: .5rem; }
 
 #urls-counter { align-self: end; padding-block-end: .65rem; }
-button.restore-button, button.restore-button:enabled:hover { background: transparent; border-color: transparent; }
+button.restore-button { background: white; border-color: #006c95; }
+button.restore-button:enabled:hover { background-color: #e7f2f8; }
 #preview-delete img, #preview-delete.restore-button svg,
 #text-review-edit:not(.danger) span, #text-review-edit.danger img { display: none; }
 #preview-delete.restore-button img { display: block; }
 .text-review-footer button.corpus-icon-control { min-width: 2.5rem; min-height: 2.5rem; padding: .4rem; }
 .text-review-footer .corpus-icon-control::after { inset-block: auto 100%; }
+
+#edit-urls { display: inline-flex; align-items: center; gap: .45rem; }
+#reset-corpus-filters { padding: .55rem; }
+.corpus-source-button { padding: .35rem .55rem; border: 1px solid #006c95; border-radius: 8px; background: white; }
+.corpus-source-button:hover { background-color: #e7f2f8; }

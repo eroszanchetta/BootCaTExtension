@@ -36,6 +36,14 @@ test('Corpus Builder combines URL and status filters and opens pending, failed a
     app.filterStatus('attention');
     assert.deepEqual(app.itemRows().map(app.itemURL), [failed, review]);
     assert.equal(app.get('urls-counter').textContent, '2 of 4 items');
+    assert.equal(app.get('reset-corpus-filters').disabled, false);
+    assert.equal(app.get('corpus-filter-icon').getAttribute('src'), 'icons/filter_off.svg');
+    await app.click('reset-corpus-filters');
+    assert.equal(app.get('reset-corpus-filters').disabled, true);
+    assert.equal(app.get('corpus-filter-icon').getAttribute('src'), 'icons/filter.svg');
+    assert.deepEqual(app.itemRows().map(app.itemURL), urls);
+    await app.input('corpus-url-filter', 'WIKIP');
+    app.filterStatus('attention');
     await app.openItem(failed);
     assert.match(app.get('preview-meta').textContent, /HTTP 403/);
     assert.equal(app.get('item-import').hidden, false);

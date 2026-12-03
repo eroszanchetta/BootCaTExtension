@@ -27,6 +27,8 @@ export function initURLListUI({
   const editButton = get('edit-urls');
   const urlFilter = get('corpus-url-filter'),
     statusFilter = get('corpus-status-filter');
+  const resetFilters = get('reset-corpus-filters');
+  const filterIcon = get('corpus-filter-icon');
   const detailsButtons = new Map(),
     removeButtons = new Map(),
     sourceLinks = new Map();
@@ -109,14 +111,15 @@ export function initURLListUI({
     }
     for (const option of statusFilter.options || []) {
       const status = corpusStatuses[option.value];
-      const label = status
-        ? `${status.icon}  ${status.label}`
-        : option.value === 'attention'
-          ? '⚠  Needs attention'
-          : 'All statuses';
+      const label =
+        status?.label || (option.value === 'attention' ? 'Needs attention' : 'All statuses');
       const text = `${label} (${(counts[option.value] || 0).toLocaleString()})`;
       if (option.textContent !== text) option.textContent = text;
     }
+    const filtering = !!(query || statusFilter.value);
+    resetFilters.disabled = !filtering;
+    resetFilters.setAttribute('data-tooltip', filtering ? 'Reset filters' : 'No active filters');
+    filterIcon.setAttribute('src', filtering ? 'icons/filter_off.svg' : 'icons/filter.svg');
     editButton.disabled = !canEdit();
     get('urls-counter').textContent =
       `${visible.length.toLocaleString()} of ${items.length.toLocaleString()} item${items.length === 1 ? '' : 's'}`;
@@ -193,6 +196,7 @@ export function initURLListUI({
       const manual = createManualIndicator?.(item);
       if (manual) identity.append(manual);
       const source = iconControl(root.createElement('a'), 'Open source');
+      source.classList.toggle('corpus-source-button', true);
       const sourceIcon = root.createElement('img');
       sourceIcon.src = 'icons/open_source.svg';
       sourceIcon.alt = '';
@@ -251,6 +255,12 @@ export function initURLListUI({
       preventScroll: true,
     });
   }
+  resetFilters.addEventListener('click', () => {
+    if (resetFilters.disabled) return;
+    urlFilter.value = statusFilter.value = '';
+    render();
+    urlFilter.focus();
+  });
   urlFilter.addEventListener('input', render);
   statusFilter.addEventListener('change', render);
   return {

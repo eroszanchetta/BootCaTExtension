@@ -5,7 +5,7 @@ import { checkLanguage, hasLanguageWarning, languageMessage, validateLanguage, s
 import { francDetector } from '../src/language-detectors/franc.js';
 import { data } from '../src/vendor/franc/data.js';
 import { expressions } from '../src/vendor/franc/expressions.js';
-import { workspace, extracted } from './helpers/workspace.js';
+import { workspace, extracted, waitFor } from './helpers/workspace.js';
 import * as storage from '../src/project-store.js';
 import { savePage } from '../src/page-store.js';
 
@@ -88,5 +88,50 @@ test('confirming corpus language clears only the language warning and survives r
     assert.equal(item.doc.manualInterventions?.length ?? 0, 0);
     await app.openItem();
     assert.equal(app.get('confirm-preview-language').hidden, true);
+  } finally { delete globalThis.indexedDB; }
+});
+
+test('changing the project language offers to recheck only when usable texts are saved', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    const prompts = [];
+    let accept = false;
+    let pendingInbox;
+    const app = await workspace('language-prompt', {
+      listSavedPages: async () => pendingInbox || [],
+      extractor: async () => extracted(english),
+      confirmLanguageRecheck: request => { prompts.push(request); return accept; },
+    });
+    const change = async value => {
+      await app.input('project-language', value);
+      await app.get('project-language').handlers.change();
+    };
+    assert.equal(app.get('recheck-language').disabled, true);
+    await change('eng');
+    assert.equal(prompts.length, 0);
+    await app.input('urls', 'https://example.org/');
+    await app.click('start');
+    let finishInbox;
+    pendingInbox = new Promise(resolve => { finishInbox = resolve; });
+    const refresh = app.focus();
+    try {
+      await waitFor(() => app.state().importing);
+      assert.equal(app.get('project-language').disabled, true);
+      assert.equal(app.get('recheck-language').disabled, true);
+    } finally {
+      finishInbox([]);
+      await refresh;
+    }
+    assert.equal(app.get('recheck-language').disabled, false);
+    await change('ita');
+    assert.match(prompts[0].message, /Italian/);
+    const readCheck = async () => (await storage.loadWorkspace('language-prompt')).entries[0].doc.extraction.languageCheck;
+    assert.equal((await readCheck()).target, 'eng');
+    assert.equal(app.get('language-status').textContent, '');
+    accept = true;
+    await change('fra');
+    assert.match(prompts[1].message, /French/);
+    assert.equal((await readCheck()).target, 'fra');
+    assert.equal(app.fetched.length, 1);
   } finally { delete globalThis.indexedDB; }
 });

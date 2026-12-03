@@ -4,7 +4,7 @@ import { resolutionMessage } from './document-assessment.js';
 import { guardFileDropNavigation } from './import-file-drop.js';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, readSettings } from './settings.js';
 import { createProjectWork, createExtractionQueue } from './project-work.js';
-import { checkLanguage } from './language-detection.js';
+import { checkLanguage, languageName } from './language-detection.js';
 import { readPDFFile } from './pdf-recovery.js';
 import { readImportedDocument } from './document-formats.js';
 import { parseURLs, urlListWarning } from './core.js';
@@ -346,7 +346,6 @@ export function initWorkspace({
     session.corpusExportUI?.revoke();
   }
   function invalidateArchive() {
-    session.portableUI?.refresh?.();
     session.corpusExportUI?.invalidate();
   }
   async function refreshExportState(saved) {
@@ -438,7 +437,6 @@ export function initWorkspace({
       .finally(() => {
         session.pendingWrites--;
         renderExportGuidance();
-        session.portableUI?.refresh?.();
       });
     return session.writes;
   }
@@ -480,13 +478,9 @@ export function initWorkspace({
       !session.entries.length;
     ui.urls.disabled = !session.ready || exclusive || batch;
     urlList?.render(session.items);
-    ui['project-language'].disabled = !session.ready || exclusive || batch || hasDocumentWork();
+    ui['project-language'].disabled = !idle;
     ui['recheck-language'].disabled =
-      !session.ready ||
-      exclusive ||
-      batch ||
-      hasDocumentWork() ||
-      !session.entries.some((entry) => entry.doc?.extraction.status === 'ok');
+      !idle || !session.entries.some((entry) => hasUsableText(entry.doc));
     const startLabel =
       idle && plan.retryOnly
         ? 'Retry failed downloads'
@@ -789,7 +783,6 @@ export function initWorkspace({
     warnURLs();
     updateControls();
     session.projectTabsUI?.refresh();
-    session.portableUI?.refresh?.();
   }
   async function notifyWorkspace({ captureFeedback } = {}) {
     if (session.resetting || !ext.storage.local?.set) return;
@@ -886,7 +879,6 @@ export function initWorkspace({
       if (changed) invalidateArchive();
       updateCounts();
       updateControls();
-      session.portableUI?.refresh?.();
     } catch (error) {
       report(error);
     } finally {
@@ -1004,61 +996,71 @@ export function initWorkspace({
     updateControls();
     ui['language-status'].textContent = 'Stopping recheck…';
   });
-  ui['project-language'].addEventListener('change', () =>
-    work(async () => {
-      const value = ui['project-language'].value;
+  ui['project-language'].addEventListener('change', async () => {
+    const value = ui['project-language'].value;
+    if (value === projectUI.snapshot()?.language) return;
+    await work(async () => {
       await projectUI.setLanguage(value);
       invalidateArchive();
-      ui['language-status'].textContent =
-        'Language setting saved. Click Recheck saved texts to apply it to existing documents.';
-    }),
-  );
-  ui['recheck-language'].addEventListener('click', () =>
-    work(async () => {
-      pendingResolutions.clear();
-      feedbackRevision++;
-      session.recoveryFeedback?.begin({ clearHighlights: true });
-      clearDocumentFeedback();
-      await flushWrites();
-      const target = projectUI.snapshot().language || 'none';
-      const saved = await storage.loadWorkspace(session.projectId),
-        documents = saved.entries.filter((entry) => entry.doc?.extraction.status === 'ok');
-      session.stopping = false;
-      session.rechecking = true;
-      updateControls();
-      let checked = 0;
-      try {
-        for (const entry of documents) {
-          if (session.resetting || session.stopping) break;
-          const blob = await storage.readText(session.projectId, entry.url);
-          const result = await checkLanguage(
-            { ...entry.doc.extraction, text: blob ? await blob.text() : '' },
-            target,
-            { strategy: saved.draft.languageDetector || 'franc' },
-          );
-          if (session.resetting) return;
-          remember(
-            await storage.saveLanguageCheck(
-              session.projectId,
-              entry.url,
-              entry.doc.filename,
-              result.languageCheck,
-              { revision: entry.doc.editRevision || 0 },
-            ),
-          );
-          checked++;
-          ui['language-status'].textContent =
-            `Rechecked ${checked} of ${documents.length} saved texts…`;
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
+      ui['language-status'].textContent = '';
+      if (!session.entries.some((entry) => hasUsableText(entry.doc))) return;
+      const recheck = await confirmAction({
+        title: 'Recheck saved texts?',
+        message:
+          value === 'none'
+            ? 'Clear the existing language assessments for saved texts?'
+            : `Recheck the saved texts against ${languageName(value)}?`,
+        confirmLabel: 'Recheck saved texts',
+      });
+      if (recheck && !session.resetting) await recheckSavedTexts();
+    });
+    if (!session.resetting) ui['project-language'].value = projectUI.snapshot()?.language || 'none';
+  });
+  async function recheckSavedTexts() {
+    pendingResolutions.clear();
+    feedbackRevision++;
+    session.recoveryFeedback?.begin({ clearHighlights: true });
+    clearDocumentFeedback();
+    await flushWrites();
+    const target = projectUI.snapshot().language || 'none';
+    const saved = await storage.loadWorkspace(session.projectId),
+      documents = saved.entries.filter((entry) => entry.doc?.extraction.status === 'ok');
+    session.stopping = false;
+    session.rechecking = true;
+    updateControls();
+    let checked = 0;
+    try {
+      for (const entry of documents) {
+        if (session.resetting || session.stopping) break;
+        const blob = await storage.readText(session.projectId, entry.url);
+        const result = await checkLanguage(
+          { ...entry.doc.extraction, text: blob ? await blob.text() : '' },
+          target,
+          { strategy: saved.draft.languageDetector || 'franc' },
+        );
+        if (session.resetting) return;
+        remember(
+          await storage.saveLanguageCheck(
+            session.projectId,
+            entry.url,
+            entry.doc.filename,
+            result.languageCheck,
+            { revision: entry.doc.editRevision || 0 },
+          ),
+        );
+        checked++;
         ui['language-status'].textContent =
-          `${session.stopping ? 'Stopped. ' : ''}${checked} of ${documents.length} saved texts rechecked. No documents were downloaded again.`;
-      } finally {
-        session.rechecking = false;
-        updateControls();
+          `Rechecked ${checked} of ${documents.length} saved texts…`;
+        await new Promise((resolve) => setTimeout(resolve, 0));
       }
-    }),
-  );
+      ui['language-status'].textContent =
+        `${session.stopping ? 'Stopped. ' : ''}${checked} of ${documents.length} saved texts rechecked. No documents were downloaded again.`;
+    } finally {
+      session.rechecking = false;
+      updateControls();
+    }
+  }
+  ui['recheck-language'].addEventListener('click', () => work(recheckSavedTexts));
   for (const [id, key, type] of [
     ['urls', 'urls', 'input'],
     ['engine', 'engine', 'change'],

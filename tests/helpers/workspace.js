@@ -192,7 +192,10 @@ export async function workspace(projectId, options = {}) {
       createTextNode: (text) => ({ textContent: text }),
       body: new Element(),
     },
-    confirmAction: async () => confirm,
+    confirmAction: async (request) =>
+      request.title === 'Recheck saved texts?'
+        ? (options.confirmLanguageRecheck?.(request) ?? false)
+        : confirm,
     window: {
       location: { reload() {} },
       addEventListener(type, fn) {
@@ -260,6 +263,7 @@ export async function workspace(projectId, options = {}) {
     DEFUDDLE_AVAILABLE: true,
     storage: options.storage || storage,
     ...pages,
+    listSavedPages: options.listSavedPages || pages.listSavedPages,
     parseURLs,
     filenameFor,
     FILE_LIMIT,

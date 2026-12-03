@@ -313,6 +313,21 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       await page.click('#project-replace-continue');
       await page.locator('#project-dialog[open]').waitFor();
     }
+    async function changeProjectLanguage(language) {
+      await page.locator('#project-language:enabled').waitFor();
+      const current = await page.inputValue('#project-language');
+      const recheck = await page.locator('#recheck-language').isEnabled();
+      await page.selectOption('#project-language', language);
+      if (current !== language && recheck) {
+        await page.locator('#confirmation-dialog[open]').waitFor();
+        assert.equal(await page.locator('#confirmation-title').innerText(), 'Recheck saved texts?');
+        await page.click('#confirmation-cancel');
+      }
+      await page.locator('#project-language:enabled').waitFor();
+      const savedLanguage = await page.evaluate(async () =>
+        (await (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'get-project' })).project.language);
+      assert.equal(savedLanguage, language);
+    }
     async function submitProject() {
       const nextName = await page.inputValue('#project-dialog-name');
       await page.click('#project-dialog-submit');
@@ -1059,7 +1074,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(dropped.source, 'local-file'); assert.equal(dropped.size, Buffer.byteLength(pdfFixture()));
     await deleteAllRows();
     // Usable text with a new language warning remains in Documents with issues.
-    await page.selectOption('#project-language', 'ita');
+    await changeProjectLanguage('ita');
     await setURLs(pdfOrigin + '/always-blocked.pdf'); await page.click('#start'); await waitForFinished(); await openBuilder();
     retryRow = page.locator('#url-items li:is([data-status=failed],[data-status=extraction],[data-status=review])').filter({ has: page.locator(`a[href="${pdfOrigin}/always-blocked.pdf"]`) });
     await retryRow.locator('.preview-button').click();
@@ -1070,7 +1085,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.waitForFunction(() => /Detected|Language uncertain|Language check unavailable/.test(document.querySelector('#preview-meta').textContent));
     await closeTextReview();
     assert.equal(await page.locator('#url-items li[data-status=ready]').count(), 0);
-    await deleteAllRows(); await page.selectOption('#project-language', 'none');
+    await deleteAllRows(); await changeProjectLanguage('none');
     console.log('Real imports distinguish successful recovery, failed extraction and remaining language warnings.');
     await page.evaluate(() => (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'open-workspace' }));
     assert.equal(context.pages().filter(tab => tab.url().split('#')[0] === origin + '/downloader.html').length, 1);
@@ -1097,18 +1112,18 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await page.locator('#url-items li').count(), 0);
     assert.equal(await page.locator('#export').isDisabled(), true);
     assert.equal(await page.evaluate(async () => (await (await import('./page-store.js')).readSavedPages()).length), 0);
-    await page.selectOption('#project-language', 'ita');
+    await changeProjectLanguage('ita');
     await page.waitForFunction(() => !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
     await setURLs('https://corpus.test/article'); await page.click('#start');
     await waitForFinished();
     assert.equal(await page.locator('#url-items li:is([data-status=failed],[data-status=extraction],[data-status=review])').count(), 1);
     for (let cycle = 0; cycle < 2; cycle++) {
-      await page.selectOption('#project-language', 'none');
+      await changeProjectLanguage('none');
       await page.click('#recheck-language');
       await page.waitForFunction(() => document.querySelectorAll('#url-items li[data-status=ready]').length === 1 && !document.querySelector('#recheck-language').disabled);
       await page.waitForFunction(() => document.querySelector('#document-import-status').textContent.includes('Language'));
       assert.equal(await page.locator('#show-imported-document').isVisible(), true);
-      await page.selectOption('#project-language', 'ita');
+      await changeProjectLanguage('ita');
       await page.click('#recheck-language');
       await page.waitForFunction(() => document.querySelectorAll('#url-items li:is([data-status=failed],[data-status=extraction],[data-status=review])').length === 1 && !document.querySelector('#recheck-language').disabled);
       assert.equal(await page.locator('#document-import-feedback').isVisible(), false);
@@ -1124,7 +1139,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.waitForFunction(() => document.querySelector('#text-review-status').textContent === 'Corpus language confirmed.');
     assert.equal(await page.locator('#confirm-preview-language').isVisible(), false);
     await closeTextReview();
-    await page.selectOption('#project-language', 'none');
+    await changeProjectLanguage('none');
     await page.click('#recheck-language');
     await page.waitForFunction(() => document.querySelector('#url-items li[data-status=ready]') && !document.querySelector('#recheck-language').disabled);
     await page.waitForFunction(() => document.querySelector('#download-feedback-summary').textContent === 'Your corpus is ready to export.');
@@ -1143,7 +1158,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const acceptedDownload = page.waitForEvent('download'); await closeTextReview(); await page.click('#export');
     const acceptedZIP = join(root, 'accepted-language.zip'); await (await acceptedDownload).saveAs(acceptedZIP);
     await checkCorpusReport(acceptedZIP, 'Not checked');
-    await page.selectOption('#project-language', 'eng');
+    await changeProjectLanguage('eng');
     async function chooseLanguageDetector(value) {
       await page.click('#open-settings');
       await page.waitForFunction(()=>!document.querySelector('#project-corpus-settings-save').disabled);
@@ -1189,7 +1204,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     console.log('WP7: real Chromium native API, explicit recheck, saved-strategy provenance and Report.xlsx diagnostics passed.');
 
 
-    await page.selectOption('#project-language', 'none'); await page.click('#recheck-language');
+    await changeProjectLanguage('none'); await page.click('#recheck-language');
     await page.waitForFunction(() => document.querySelector('#language-status').textContent.startsWith('1 of 1 saved texts rechecked') && !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
     const languageDownload = page.waitForEvent('download'); await closeTextReview(); await page.click('#export');
     const languageZIP = join(root, 'language.zip'); await (await languageDownload).saveAs(languageZIP);
@@ -1374,12 +1389,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     execFileSync('python3', ['-c', "import zipfile,json,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; p=json.loads(z.read('project.json')); assert p['format']=='BootCaTProject' and p['version']==2; assert any(n.startswith('originals/') for n in z.namelist())", portableFile]);
     await page.waitForFunction(() => document.querySelector('#project-save-feedback').classList.contains('saved'));
     assert.equal(await page.locator('#save-project').isDisabled(), true);
-    assert.match(await page.locator('#project-file-status').innerText(), /Project download started:.*\.bootcat/);
-    const retryDownload = page.waitForEvent('download'); await page.click('#project-download-again');
-    await (await retryDownload).saveAs(join(root, 'retry.bootcat'));
-    await page.waitForFunction(() => document.querySelector('#project-save-feedback').classList.contains('saved'));
+    assert.match(await page.locator('#project-file-status').innerText(), /Project saved as “.*\.bootcat”/);
+    assert.equal(await page.locator('#project-download-again').count(), 0);
+    await page.waitForFunction(() => !document.querySelector('#save-project').disabled && !document.querySelector('#project-file-status').textContent);
     await page.reload(); await assertCollapsed(); await openPanels();
-    await page.waitForFunction(() => document.querySelector('#project-save-feedback').classList.contains('saved') && document.querySelector('#save-project').disabled);
+    await page.locator('#save-project:enabled').waitFor();
     const beforePortable = await page.evaluate(async () => (await (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'get-project' })).project.id);
     let projectChooser = page.waitForEvent('filechooser'); await page.click('#open-project');
     await (await projectChooser).setFiles({ name: 'damaged.bootcat', mimeType: 'application/zip', buffer: Buffer.from('damaged project') });
@@ -1468,7 +1482,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await floatingKeep.close(); await floatingSource.close();
     assert.equal(await page.inputValue('#engine'), personalEngine, 'later new projects inherit the saved personal engine');
     await page.selectOption('#engine', 'google'); await page.fill('#tuples', 'language preference test'); await page.click('#prepare-queries');
-    await page.selectOption('#project-language', 'ita');
+    await changeProjectLanguage('ita');
     await page.waitForFunction(() => new URL(document.querySelector('#prepared-queries a').href).searchParams.get('lr') === 'lang_it');
     assert.equal((await page.locator('#prepared-queries a').innerText()).includes('lang_it'), false);
     const italianCreated = context.waitForEvent('page'); await clickConfirmed('#open-all-queries');
@@ -1477,13 +1491,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     for (const name of ['gl', 'cr', 'hl', 'kl']) assert.equal(new URL(italianSearch.url()).searchParams.has(name), false);
     await waitProjectTabsReady(1); const italianClosed = italianSearch.waitForEvent('close'); await page.click('#collect-project-tabs'); await italianClosed;
     await page.waitForFunction(() => document.querySelector('#open-all-queries').disabled);
-    await page.selectOption('#project-language', 'fra');
+    await changeProjectLanguage('fra');
     await page.waitForFunction(() => new URL(document.querySelector('#prepared-queries a').href).searchParams.get('lr') === 'lang_fr' && !document.querySelector('#open-all-queries').disabled);
-    await page.selectOption('#project-language', 'ita');
+    await changeProjectLanguage('ita');
     await page.waitForFunction(() => document.querySelector('#open-all-queries').disabled);
-    await page.selectOption('#project-language', 'none');
+    await changeProjectLanguage('none');
     await page.waitForFunction(() => !new URL(document.querySelector('#prepared-queries a').href).searchParams.has('lr'));
-    await page.selectOption('#engine', 'duckduckgo'); await page.selectOption('#project-language', 'ita');
+    await page.selectOption('#engine', 'duckduckgo'); await changeProjectLanguage('ita');
     await page.waitForFunction(() => !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
     assert.equal(new URL(await page.locator('#prepared-queries a').getAttribute('href')).searchParams.has('kl'), false);
     console.log('Google-only language URLs, language-specific collection history and live project-language changes passed.');
