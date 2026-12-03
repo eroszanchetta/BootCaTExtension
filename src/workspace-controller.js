@@ -478,13 +478,9 @@ export function initWorkspace({
       !session.entries.length;
     ui.urls.disabled = !session.ready || exclusive || batch;
     urlList?.render(session.items);
-    ui['project-language'].disabled = !session.ready || exclusive || batch || hasDocumentWork();
+    ui['project-language'].disabled = !idle;
     ui['recheck-language'].disabled =
-      !session.ready ||
-      exclusive ||
-      batch ||
-      hasDocumentWork() ||
-      !session.entries.some((entry) => entry.doc?.extraction.status === 'ok');
+      !idle || !session.entries.some((entry) => hasUsableText(entry.doc));
     const startLabel =
       idle && plan.retryOnly
         ? 'Retry failed downloads'
@@ -1000,10 +996,10 @@ export function initWorkspace({
     updateControls();
     ui['language-status'].textContent = 'Stopping recheck…';
   });
-  ui['project-language'].addEventListener('change', () =>
-    work(async () => {
-      const value = ui['project-language'].value;
-      if (value === projectUI.snapshot()?.language) return;
+  ui['project-language'].addEventListener('change', async () => {
+    const value = ui['project-language'].value;
+    if (value === projectUI.snapshot()?.language) return;
+    await work(async () => {
       await projectUI.setLanguage(value);
       invalidateArchive();
       ui['language-status'].textContent = '';
@@ -1017,8 +1013,9 @@ export function initWorkspace({
         confirmLabel: 'Recheck saved texts',
       });
       if (recheck && !session.resetting) await recheckSavedTexts();
-    }),
-  );
+    });
+    if (!session.resetting) ui['project-language'].value = projectUI.snapshot()?.language || 'none';
+  });
   async function recheckSavedTexts() {
     pendingResolutions.clear();
     feedbackRevision++;

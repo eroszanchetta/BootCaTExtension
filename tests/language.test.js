@@ -5,7 +5,7 @@ import { checkLanguage, hasLanguageWarning, languageMessage, validateLanguage, s
 import { francDetector } from '../src/language-detectors/franc.js';
 import { data } from '../src/vendor/franc/data.js';
 import { expressions } from '../src/vendor/franc/expressions.js';
-import { workspace, extracted } from './helpers/workspace.js';
+import { workspace, extracted, waitFor } from './helpers/workspace.js';
 import * as storage from '../src/project-store.js';
 import { savePage } from '../src/page-store.js';
 
@@ -96,7 +96,9 @@ test('changing the project language offers to recheck only when usable texts are
   try {
     const prompts = [];
     let accept = false;
+    let pendingInbox;
     const app = await workspace('language-prompt', {
+      listSavedPages: async () => pendingInbox || [],
       extractor: async () => extracted(english),
       confirmLanguageRecheck: request => { prompts.push(request); return accept; },
     });
@@ -109,6 +111,17 @@ test('changing the project language offers to recheck only when usable texts are
     assert.equal(prompts.length, 0);
     await app.input('urls', 'https://example.org/');
     await app.click('start');
+    let finishInbox;
+    pendingInbox = new Promise(resolve => { finishInbox = resolve; });
+    const refresh = app.focus();
+    try {
+      await waitFor(() => app.state().importing);
+      assert.equal(app.get('project-language').disabled, true);
+      assert.equal(app.get('recheck-language').disabled, true);
+    } finally {
+      finishInbox([]);
+      await refresh;
+    }
     assert.equal(app.get('recheck-language').disabled, false);
     await change('ita');
     assert.match(prompts[0].message, /Italian/);

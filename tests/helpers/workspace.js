@@ -263,6 +263,7 @@ export async function workspace(projectId, options = {}) {
     DEFUDDLE_AVAILABLE: true,
     storage: options.storage || storage,
     ...pages,
+    listSavedPages: options.listSavedPages || pages.listSavedPages,
     parseURLs,
     filenameFor,
     FILE_LIMIT,

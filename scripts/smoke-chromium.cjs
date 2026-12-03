@@ -314,6 +314,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       await page.locator('#project-dialog[open]').waitFor();
     }
     async function changeProjectLanguage(language) {
+      await page.locator('#project-language:enabled').waitFor();
       const current = await page.inputValue('#project-language');
       const recheck = await page.locator('#recheck-language').isEnabled();
       await page.selectOption('#project-language', language);
@@ -322,6 +323,10 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
         assert.equal(await page.locator('#confirmation-title').innerText(), 'Recheck saved texts?');
         await page.click('#confirmation-cancel');
       }
+      await page.locator('#project-language:enabled').waitFor();
+      const savedLanguage = await page.evaluate(async () =>
+        (await (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'get-project' })).project.language);
+      assert.equal(savedLanguage, language);
     }
     async function submitProject() {
       const nextName = await page.inputValue('#project-dialog-name');
@@ -1388,7 +1393,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await page.locator('#project-download-again').count(), 0);
     await page.waitForFunction(() => !document.querySelector('#save-project').disabled && !document.querySelector('#project-file-status').textContent);
     await page.reload(); await assertCollapsed(); await openPanels();
-    assert.equal(await page.locator('#save-project').isEnabled(), true);
+    await page.locator('#save-project:enabled').waitFor();
     const beforePortable = await page.evaluate(async () => (await (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'get-project' })).project.id);
     let projectChooser = page.waitForEvent('filechooser'); await page.click('#open-project');
     await (await projectChooser).setFiles({ name: 'damaged.bootcat', mimeType: 'application/zip', buffer: Buffer.from('damaged project') });
