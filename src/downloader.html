@@ -48,7 +48,7 @@
       <div id="project-save-feedback"><p id="project-file-status" class="hint" role="status" aria-live="polite"></p></div>
       <div class="language-settings"><label for="project-language">Project language</label><select id="project-language" disabled></select>
       <button id="recheck-language" type="button" class="secondary project-button" disabled><img src="icons/recheck_language.svg" alt="" width="21" height="21">Recheck saved texts</button></div>
-      <p id="language-status" class="hint" role="status" aria-live="polite">Language detection is optional. Changing this setting does not recheck existing texts until you click Recheck saved texts.</p>
+      <p id="language-status" class="hint" role="status" aria-live="polite">Language detection is optional</p>
       <div class="project-export"><span id="export-focus-area"><button id="export" class="project-button" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></svg><span id="export-label">Export Corpus</span></button></span>
       <p id="export-status" class="hint" role="status" aria-live="polite">Export all corpus data as a ZIP file to your computer.</p>
 </div>
@@ -65,14 +65,13 @@
         <div><label for="tuple-count">Number of tuples</label><input id="tuple-count" type="number" min="1" step="1" value="10" disabled><p id="tuple-count-hint" class="hint"></p></div>
       </div>
       <p id="tuple-warning" class="hint performance-warning" role="status" aria-live="polite"></p>
-      <div class="actions"><button id="generate-tuples" type="button" disabled>Generate tuples</button><button id="stop-tuples" type="button" class="secondary" hidden>Stop generation</button></div>
+      <div class="actions"><button id="generate-tuples" class="action-with-icon" type="button" disabled><img src="icons/generate_tuples.svg" alt="" width="18" height="18">Generate tuples</button><button id="stop-tuples" type="button" class="secondary" hidden>Stop generation</button></div>
       <p class="hint">Generating again replaces the tuples below.</p>
       <p id="tuple-status" role="status" aria-live="polite"></p>
       <label id="tuples-label" for="tuples">Tuples (editable, one per line)</label>
       <textarea id="tuples" spellcheck="false" disabled placeholder="Generate tuples above, then edit them here."></textarea>
       <p class="hint">Each tuple will become a query to the selected search engine</p>
-      <button id="prepare-queries" type="button" disabled>Create search queries</button>
-      <p class="hint">Uses the search engine selected in "Search" section below.</p>
+      <button id="prepare-queries" class="action-with-icon" type="button" disabled><img src="icons/create_search_queries.svg" alt="" width="18" height="18">Create search queries</button>
       </div></details>
     </section>
     <section id="search-section" aria-labelledby="search-heading" tabindex="-1">
@@ -100,26 +99,20 @@
       <p id="query-summary" role="status" aria-live="polite">No search queries prepared yet.</p>
       <ol id="prepared-queries" class="query-list"></ol>
       <div id="query-pagination" class="actions" hidden><button id="previous-queries" type="button" class="secondary">Previous</button><span id="query-page"></span><button id="next-queries" type="button" class="secondary">Next</button></div>
-      <div class="actions"><button id="open-all-queries" type="button" disabled>Run all queries</button><button id="stop-query-tabs" type="button" class="secondary" hidden>Stop opening tabs</button></div>
-      <p id="query-run-hint" class="hint" role="status" aria-live="polite"></p>
-      <p class="hint">Search engines may refuse automated batch queries, block requests or show CAPTCHAs. Opening many tabs can slow your browser.</p>
-      <p id="query-status" role="status" aria-live="polite"></p>
-      <h3>Collect project search tabs</h3>
-      <p id="project-tab-count" role="status" aria-live="polite">Checking project search tabs…</p>
-      <div class="actions"><button id="collect-project-tabs" type="button" disabled>Add URLs and close search tabs</button><button id="collect-loaded-tabs" type="button" class="secondary" hidden disabled>Add URLs and close loaded tabs</button><button id="stop-project-tabs" type="button" class="secondary" hidden>Stop collecting</button></div>
-      <div class="collection-feedback">
-      <p id="project-tab-loading-hint" class="hint" role="status"></p>
-      <p id="project-tab-status" role="status" aria-live="polite"></p>
-      <p id="collection-status" role="status" aria-live="polite"></p><div id="collection-choices" class="actions" hidden><button id="continue-collected" type="button">Continue with collected URLs</button><button id="review-search-tabs" type="button" class="secondary">Review search tabs</button></div>
+      <div class="actions">
+        <button id="open-all-queries" class="action-with-icon" type="button" disabled><img src="icons/run_all_queries.svg" alt="" width="18" height="18"><span id="open-all-queries-label">Run all queries</span></button>
+        <button id="collect-project-tabs" class="action-with-icon" type="button" disabled><img src="icons/collect_results.svg" alt="" width="18" height="18"><span id="collect-project-tabs-label">Collect results and close search tabs</span></button>
+        <button id="stop-query-tabs" type="button" class="secondary" hidden>Stop opening tabs</button>
+        <button id="collect-loaded-tabs" type="button" class="secondary" hidden disabled>Collect results and close loaded tabs</button>
+        <button id="stop-project-tabs" type="button" class="secondary" hidden>Stop collecting</button>
       </div>
-      <details class="collection-details"><summary>Collection details</summary>
-      <p id="project-tab-detail-summary" class="hint"></p>
-      <p class="hint">Only tabs opened by BootCaT for this project in this browser session are included. Tabs with incomplete or blocked results stay open for review.</p></details>
+      <p id="query-status" role="status" aria-live="polite"></p>
+      <div id="collection-choices" class="actions" hidden><button id="continue-collected" type="button">Continue with collected URLs</button><button id="review-search-tabs" type="button" class="secondary">Review search tabs</button></div>
       </div></details>
     </section>
     <section id="review-section" aria-labelledby="results-heading" tabindex="-1">
       <details class="workspace-panel"><summary><h2 id="results-heading">Corpus Builder</h2><span id="build-counter" class="section-counter">0 items</span></summary><div class="panel-content">
-      <div class="actions"><button id="start" disabled><img id="download-play-icon" src="icons/resume.svg" alt="" width="16" height="16"><span id="download-start-label">Build Corpus</span></button><button id="stop" class="secondary" disabled><img id="download-pause-icon" src="icons/pause.svg" alt="" width="16" height="16"><span id="download-stop-label">Pause build</span></button><button id="edit-urls" type="button" class="secondary" disabled><img src="icons/edit.svg" alt="" width="18" height="18">Edit URLs</button></div>
+      <div class="actions build-actions"><button id="start" disabled><img id="download-play-icon" src="icons/resume.svg" alt="" width="16" height="16"><span id="download-start-label">Build Corpus</span></button><button id="stop" class="secondary" disabled><img id="download-pause-icon" src="icons/pause.svg" alt="" width="16" height="16"><span id="download-stop-label">Pause build</span></button><button id="edit-urls" type="button" class="secondary" disabled><img src="icons/edit.svg" alt="" width="18" height="18">Edit URLs</button></div>
       <p id="download-readiness" class="hint" role="status" aria-live="polite"></p>
       <p id="download-activity" class="hint" role="status"></p>
       <p id="status" role="status" aria-live="polite"></p>
@@ -157,22 +150,22 @@
       <label for="url-editor-input">One HTTP or HTTPS URL per line</label>
       <textarea id="url-editor-input" spellcheck="false" aria-describedby="url-editor-errors" placeholder="https://example.com/"></textarea>
       <p id="url-editor-errors" role="status" aria-live="polite"></p>
-      <div class="actions"><button id="cancel-url-edit" type="button" class="secondary">Cancel</button><button id="save-url-edit" type="submit">Save URLs</button></div>
+      <div class="actions"><button id="cancel-url-edit" type="button" class="action-with-icon secondary"><img src="icons/cancel.svg" alt="" width="18" height="18">Cancel</button><button id="save-url-edit" type="submit" class="action-with-icon"><img src="icons/save.svg" alt="" width="18" height="18">Save URLs</button></div>
     </form>
   </dialog>
   <dialog id="text-review-dialog" aria-labelledby="preview-title" aria-describedby="preview-meta">
-    <div class="text-review-header"><h2 id="preview-title">Corpus item</h2><button id="text-review-close" type="button" class="secondary" aria-label="Close text review" title="Close text review">✕</button></div>
+    <div class="text-review-header"><h2 id="preview-title">Corpus item</h2><button id="text-review-close" type="button" class="action-with-icon secondary" aria-label="Close text review" title="Close text review"><img src="icons/cancel.svg" alt="" width="20" height="20"></button></div>
     <a id="preview-source" class="hint" target="_blank" rel="noopener noreferrer"></a>
     <strong id="preview-assessment-status"></strong>
     <p id="preview-meta"></p>
-    <div class="actions"><button id="confirm-preview-language" type="button" class="secondary" hidden>Confirm corpus language</button></div>
-    <div class="actions item-recovery-actions"><button id="item-retry" type="button" class="secondary" hidden>Retry download</button><button id="item-import" type="button" class="secondary import-document-button" hidden>Import downloaded file</button></div>
+    <div class="actions"><button id="confirm-preview-language" type="button" class="action-with-icon secondary" hidden><img src="icons/recheck_language.svg" alt="" width="18" height="18">Confirm corpus language</button></div>
+    <div class="actions item-recovery-actions"><button id="item-retry" type="button" class="action-with-icon secondary" hidden><img src="icons/resume.svg" alt="" width="18" height="18">Retry download</button><button id="item-import" type="button" class="action-with-icon secondary import-document-button" hidden><img src="icons/project_open.svg" alt="" width="18" height="18">Import downloaded file</button></div>
     <label class="sr-only" for="preview-text">Corpus text</label>
     <textarea id="preview-text" readonly spellcheck="false" aria-describedby="text-review-status"></textarea>
-    <div class="text-review-footer"><p id="text-review-status" class="hint" role="status" aria-live="polite"></p><div class="actions"><button id="preview-delete" type="button" class="corpus-icon-control delete-button" hidden><img src="icons/restore_item.svg" alt="" width="20" height="20"></button><button id="text-review-edit" type="button" class="corpus-icon-control secondary" aria-label="Edit" data-tooltip="Edit" disabled><img src="icons/edit.svg" alt="" width="20" height="20"><span aria-hidden="true">×</span></button><button id="text-review-save" type="button" class="corpus-icon-control secondary" aria-label="Save" data-tooltip="Save" disabled><img src="icons/save.svg" alt="" width="20" height="20"></button></div></div>
+    <div class="text-review-footer"><p id="text-review-status" class="hint" role="status" aria-live="polite"></p><div class="actions"><button id="preview-delete" type="button" class="corpus-icon-control delete-button" hidden><img src="icons/restore_item.svg" alt="" width="20" height="20"></button><button id="text-review-edit" type="button" class="corpus-icon-control secondary" aria-label="Edit" data-tooltip="Edit" disabled><img id="text-review-edit-icon" src="icons/edit.svg" alt="" width="20" height="20"><img id="text-review-cancel-icon" src="icons/cancel.svg" alt="" width="20" height="20"></button><button id="text-review-save" type="button" class="corpus-icon-control secondary" aria-label="Save" data-tooltip="Save" disabled><img src="icons/save.svg" alt="" width="20" height="20"></button></div></div>
   </dialog>
   <dialog id="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-description">
-    <div class="settings-heading"><h2 id="settings-title">Settings</h2><button id="settings-close" type="button" class="secondary settings-close" aria-label="Close Settings without saving" title="Close without saving"><span aria-hidden="true">×</span></button></div>
+    <div class="settings-heading"><h2 id="settings-title">Settings</h2><button id="settings-close" type="button" class="action-with-icon secondary settings-close" aria-label="Close Settings without saving" title="Close without saving"><img src="icons/cancel.svg" alt="" width="20" height="20"></button></div>
     <form id="project-corpus-settings-form" class="project-corpus-settings">
       <h3>This project</h3>
       <p class="hint">Length filters recheck saved texts. Spaces and line breaks count. Blank means no limit.</p>
@@ -185,7 +178,7 @@
       <select id="project-language-detector"><option value="native-franc">Native API with franc fallback (default)</option><option value="native">Native API only</option><option value="franc">franc only</option></select>
       <p class="hint">Used for future checks. Choose Recheck saved texts in Project to replace existing assessments. Native coverage and results may differ between browsers.</p>
       <p id="project-corpus-settings-status" class="hint" role="status"></p>
-      <div class="actions"><button id="project-corpus-settings-save" type="submit">Save project settings</button><button id="project-corpus-settings-defaults" type="button" class="secondary">Use as defaults for new projects</button></div>
+      <div class="actions"><button id="project-corpus-settings-save" type="submit" class="action-with-icon"><img src="icons/save.svg" alt="" width="18" height="18">Save project settings</button><button id="project-corpus-settings-defaults" type="button" class="action-with-icon secondary"><img src="icons/save.svg" alt="" width="18" height="18">Use as defaults for new projects</button></div>
     </form>
     <form id="settings-form">
       <h3>Personal settings</h3>
@@ -197,7 +190,7 @@
         <p class="hint">DOCX archive and XML safeguards remain fixed. Browser storage capacity is controlled by your browser; raising these limits does not increase it.</p>
       </details>
       <p id="settings-status" class="hint" role="status" aria-live="polite"></p>
-      <div class="settings-actions"><button id="settings-reset" type="button" class="secondary">Restore defaults</button><div class="actions"><button id="settings-cancel" type="button" class="secondary">Cancel</button><button id="settings-save" type="submit">Save settings</button></div></div>
+      <div class="settings-actions"><button id="settings-reset" type="button" class="action-with-icon secondary"><img src="icons/restore_item.svg" alt="" width="18" height="18">Restore defaults</button><div class="actions"><button id="settings-cancel" type="button" class="action-with-icon secondary"><img src="icons/cancel.svg" alt="" width="18" height="18">Cancel</button><button id="settings-save" type="submit" class="action-with-icon"><img src="icons/save.svg" alt="" width="18" height="18">Save settings</button></div></div>
     </form>
   </dialog>
   <dialog id="project-dialog" aria-labelledby="project-dialog-title" aria-describedby="project-dialog-description">
@@ -211,26 +204,26 @@
       <select id="project-dialog-language" required></select>
       <p class="hint">Choose the language you want to collect, or choose No language detection. Language warnings appear in Corpus Builder.</p>
       </div><p id="project-dialog-error" class="error" role="alert"></p>
-      <div class="actions"><button id="project-dialog-submit" type="submit">Save project name</button><button id="project-dialog-cancel" type="button" class="secondary">Cancel</button></div>
+      <div class="actions"><button id="project-dialog-submit" type="submit" class="action-with-icon"><img src="icons/project_rename.svg" alt="" width="18" height="18" id="project-dialog-submit-icon"><span id="project-dialog-submit-label">Save project name</span></button><button id="project-dialog-cancel" type="button" class="action-with-icon secondary"><img src="icons/cancel.svg" alt="" width="18" height="18">Cancel</button></div>
     </form>
   </dialog>
   <dialog id="project-choice-dialog" aria-labelledby="project-choice-title">
     <h2 id="project-choice-title">Welcome to BootCaT</h2>
     <p>Create a new project or open a saved one to begin.</p>
-    <div class="actions"><button id="project-choice-new" type="button" autofocus>New Project</button><button id="project-choice-open" type="button" class="secondary">Open Project</button><button id="project-choice-close" type="button" class="secondary">Close BootCaT</button></div>
+    <div class="actions"><button id="project-choice-new" type="button" autofocus class="action-with-icon"><img src="icons/project_new.svg" alt="" width="18" height="18">New Project</button><button id="project-choice-open" type="button" class="action-with-icon secondary"><img src="icons/project_open.svg" alt="" width="18" height="18">Open Project</button><button id="project-choice-close" type="button" class="action-with-icon secondary"><img src="icons/project_close.svg" alt="" width="18" height="18">Close BootCaT</button></div>
     <p id="project-choice-error" class="error" role="alert"></p>
   </dialog>
   <dialog id="project-replace-dialog" aria-labelledby="project-replace-title">
     <form method="dialog"><h2 id="project-replace-title">Replace current project?</h2>
     <p id="project-replace-message"></p>
     <p id="project-replace-status" class="hint" role="status" aria-live="polite"></p>
-    <div class="actions"><button id="project-replace-continue" value="confirm" class="danger">Continue</button><button id="project-replace-save" type="button" class="secondary">Save Current Project</button><button value="cancel" class="secondary" autofocus>Cancel</button></div></form>
+    <div class="actions"><button id="project-replace-continue" value="confirm" class="action-with-icon danger"><img src="icons/resume.svg" alt="" width="18" height="18" id="project-replace-continue-icon" hidden><span id="project-replace-continue-label">Continue</span></button><button id="project-replace-save" type="button" class="action-with-icon secondary"><img src="icons/project_save.svg" alt="" width="18" height="18">Save Current Project</button><button value="cancel" class="action-with-icon secondary" autofocus><img src="icons/cancel.svg" alt="" width="18" height="18">Cancel</button></div></form>
   </dialog>
   <dialog id="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
     <form method="dialog">
       <h2 id="confirmation-title">Confirm action</h2>
       <p id="confirmation-message"></p>
-      <div class="actions"><button id="confirmation-cancel" class="secondary" value="cancel" autofocus>Cancel</button><button id="confirmation-accept" value="confirm">Continue</button></div>
+      <div class="actions"><button id="confirmation-cancel" class="action-with-icon secondary" value="cancel" autofocus><img src="icons/cancel.svg" alt="" width="18" height="18">Cancel</button><button id="confirmation-accept" value="confirm" class="action-with-icon"><img src="icons/resume.svg" alt="" width="18" height="18" id="confirmation-accept-icon" hidden><span id="confirmation-accept-label">Continue</span></button></div>
     </form>
   </dialog>
   <script src="vendor/Readability.js"></script>

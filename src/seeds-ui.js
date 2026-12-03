@@ -12,6 +12,8 @@ import { parseSeeds, parseQueries, generateTuples, combinationCount } from './tu
 
 export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draft = {}, onChange = () => {}, getProjectId = () => null, onOpeningChange = () => {}, getLanguage = () => 'none' } = {}) {
   const el = id => document.getElementById(id), PAGE_SIZE = 100;
+  const queryStatus = el('query-status');
+  let planMessage = '';
   // Add future advanced controls here: validation names, project draft keys,
   // restoration, busy state, and change handling share the same registry.
   const filterControls = [
@@ -38,7 +40,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
   function discardQueries(message, patch = {}) {
     prepared = []; bases = null; preparedFilters = null; page = 0;
     onChange({ ...patch, preparedQueries: [], preparedQueryBases: null, preparedFilters: null });
-    el('query-status').textContent = message;
+    queryStatus.textContent = message;
   }
   function rebuildQueries() {
     if (bases && preparedFilters) prepared = bases.map(query => buildSearchQuery(engineID(), query, preparedFilters));
@@ -53,9 +55,14 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     el('generate-tuples').disabled = busy() || !Number.isInteger(tupleLength) || tupleLength < 1 || tupleLength > 10 || parseSeeds(el('seeds').value).length < Math.max(minimumSeeds, tupleLength);
     el('prepare-queries').disabled = busy() || !el('tuples').value.trim();
     const plan = queryPlan(prepared, engineID(), tabState, languageFilter()), button = el('open-all-queries');
-    button.disabled = busy() || pendingOpens > 0 || !tabStateReady || filterPending || !filtersValid || !plan.missing.length;
-    button.textContent = opening ? 'Opening queries…' : prepared.length && !tabStateReady ? 'Checking query tabs…' : prepared.length && !plan.missing.length ? 'No queries to open' : plan.started ? `Run missing queries (${plan.missing.length.toLocaleString()})` : 'Run all queries';
-    el('query-run-hint').textContent = !prepared.length ? '' : !tabStateReady ? 'Checking search tabs…' : !plan.missing.length ? (plan.open ? 'All queries are open or completed.' : 'All queries are completed.') : plan.started ? '' : 'Queries already open or completed will be skipped.';
+    button.disabled = busy() || tabState.batch?.running || pendingOpens > 0 || !tabStateReady || filterPending || !filtersValid || !plan.missing.length;
+    el('open-all-queries-label').textContent = opening ? 'Opening queries…' : prepared.length && !tabStateReady ? 'Checking query tabs…' : prepared.length && !plan.missing.length ? 'No queries to open' : plan.started ? `Run missing queries (${plan.missing.length.toLocaleString()})` : 'Run all queries';
+    const previousMessage = planMessage;
+    planMessage = prepared.length && tabStateReady && !plan.missing.length
+      ? (plan.open ? 'All queries are open or completed.' : 'All queries are completed.') : '';
+    if (queryStatus.textContent !== planMessage && (!queryStatus.textContent || queryStatus.textContent === previousMessage)) {
+      queryStatus.textContent = planMessage;
+    }
     el('stop-tuples').hidden = !generating; el('stop-query-tabs').hidden = !opening;
     el('engine').disabled = opening;
     el('tuple-length').disabled = busy() || !parseSeeds(el('seeds').value).length;
@@ -147,8 +154,8 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
         pendingOpens++; notifyOpening(); controls();
         try {
           await openProjectSearch({ projectId: getProjectId(), engine: engineID(), query, languageFilter: languageFilter(), active: !(event.button === 1 || event.ctrlKey || event.metaKey) });
-          if (!destroyed) { await refreshQueryState(); el('query-status').textContent = ''; }
-        } catch (error) { if (!destroyed) el('query-status').textContent = error.message; }
+          if (!destroyed) { await refreshQueryState(); queryStatus.textContent = ''; }
+        } catch (error) { if (!destroyed) queryStatus.textContent = error.message; }
         finally { pendingOpens--; notifyOpening(); if (!destroyed) controls(); }
       };
       link.addEventListener('click', open); link.addEventListener('auxclick', open);
@@ -168,7 +175,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
         try {
           const reply = await getExtensionAPI().runtime.sendMessage({ type: 'focus-project-search-tab', projectId: getProjectId(), tabId: row.tabId });
           if (!reply?.ok) throw new Error(reply?.error || 'Could not show this tab.');
-        } catch (error) { if (!destroyed) el('query-status').textContent = error.message; }
+        } catch (error) { if (!destroyed) queryStatus.textContent = error.message; }
       });
       mark.addEventListener('click', async () => {
         if (destroyed || !row.tabId || mark.disabled) return;
@@ -177,7 +184,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
           const reply = await getExtensionAPI().runtime.sendMessage({type:'mark-search-no-results',projectId:getProjectId(),tabId:row.tabId,pageURL:row.pageURL});
           if (!reply?.ok) throw new Error(reply?.error || 'Could not mark this query.');
           await refreshQueryState();
-        } catch(error) { if (!destroyed) el('query-status').textContent = error.message; }
+        } catch(error) { if (!destroyed) queryStatus.textContent = error.message; }
         finally { mark.disabled = false; }
       });
       item.append(badge, mark, inspect, link, rerun); body.append(item);
@@ -208,7 +215,6 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     // Manual edits take priority over an in-progress generated replacement.
     controller?.abort();
     discardQueries('Tuples edited. Click Create search queries to update the query list.', { tuples: el('tuples').value });
-    el('query-status').textContent = 'Tuples edited. Click Create search queries to update the query list.';
     seedCount(); render();
   });
   el('generate-tuples').addEventListener('click', async () => {
@@ -225,7 +231,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
       if (destroyed) return;
       el('tuples').value = result.text; discardQueries('', { tuples: result.text });
       el('tuple-status').textContent = `${result.generated.toLocaleString()} unique tuples generated.${result.reduced ? ` Only ${BigInt(result.total).toLocaleString()} distinct combinations are possible with these settings.` : ''} Edit them below, then create search queries.`;
-      el('query-status').textContent = ''; seedCount(); render();
+      seedCount(); render();
       if (stillCurrent()) {
         openWorkspaceSection('seeds-section'); scrollWorkspaceTarget('tuples-label');
       }
@@ -246,8 +252,8 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
       }
       onChange({ preparedQueries: prepared, preparedQueryBases: bases, preparedFilters, ...patch });
       filtersValid = true; markFilterError(); el('search-filter-status').textContent = '';
-    } catch (error) { applyFilters(); el('query-status').textContent = error.message; return; }
-    el('query-status').textContent = prepared.length ? '' : 'Enter at least one tuple or query, one per line.';
+    } catch (error) { applyFilters(); queryStatus.textContent = error.message; return; }
+    queryStatus.textContent = prepared.length ? '' : 'Enter at least one tuple or query, one per line.';
     render();
     if (prepared.length) openWorkspaceSection('search-section', { scroll: true });
   });
@@ -279,7 +285,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
   el('next-queries').addEventListener('click', () => { if ((page + 1) * PAGE_SIZE < prepared.length) { page++; render(); } });
   el('stop-query-tabs').addEventListener('click', () => { stopped = true; });
   el('open-all-queries').addEventListener('click', async () => {
-    if (busy() || pendingOpens || destroyed || !tabStateReady || filterPending || !filtersValid || !queryPlan(prepared, engineID(), tabState, languageFilter()).missing.length) return;
+    if (busy() || tabState.batch?.running || pendingOpens || destroyed || !tabStateReady || filterPending || !filtersValid || !queryPlan(prepared, engineID(), tabState, languageFilter()).missing.length) return;
     const projectAtConfirmation = getProjectId(), engine = engineID(), filter = languageFilter();
     confirming = true; controls();
     let opened = 0, skipped = 0, queries = [], startedOpening = false;
@@ -289,9 +295,9 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
       await refreshQueryState();
       if (destroyed || getProjectId() !== projectAtConfirmation) return;
       const plan = queryPlan(prepared, engine, tabState, filter); queries = plan.missing;
-      if (!queries.length) return;
+      if (tabState.batch?.running || !queries.length) return;
       const label = plan.started ? 'Run missing queries' : 'Run all queries';
-      const approved = await confirmAction({ title: `${label}?`, message: `Open ${queries.length.toLocaleString()} ${engineName()} search tab${queries.length === 1 ? '' : 's'}? The search engine may block requests or show CAPTCHAs.`, confirmLabel: label });
+      const approved = await confirmAction({ title: `${label}?`, message: `Open ${queries.length.toLocaleString()} ${engineName()} search tab${queries.length === 1 ? '' : 's'}? The search engine may block requests or show CAPTCHAs.`, confirmLabel: label, confirmIcon: 'run_all_queries.svg' });
       if (!approved || destroyed || getProjectId() !== projectAtConfirmation) return;
       opening = startedOpening = true; confirming = false; stopped = false; notifyOpening(); controls();
       for (const query of queries) {
@@ -300,16 +306,16 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
         if (result.opened === false) skipped++; else opened++;
         if (!destroyed) {
           if (Array.isArray(result.tabs)) updateTabState(result);
-          el('query-status').textContent = `Opening ${(opened + skipped).toLocaleString()} of ${queries.length.toLocaleString()} search tabs…`;
+          queryStatus.textContent = `Opening ${(opened + skipped).toLocaleString()} of ${queries.length.toLocaleString()} search tabs…`;
         }
       }
-      if (!destroyed) el('query-status').textContent = `${stopped ? `Stopped. Opened ${opened.toLocaleString()} of ${queries.length.toLocaleString()} search tabs.` : `Opened ${opened.toLocaleString()} search tab${opened === 1 ? '' : 's'}.`}${skipped ? ` ${skipped.toLocaleString()} already open or collected queries skipped.` : ''}`;
+      if (!destroyed) queryStatus.textContent = `${stopped ? `Stopped. Opened ${opened.toLocaleString()} of ${queries.length.toLocaleString()} search tabs.` : `Opened ${opened.toLocaleString()} search tab${opened === 1 ? '' : 's'}.`}${skipped ? ` ${skipped.toLocaleString()} already open or collected queries skipped.` : ''}`;
     } catch (error) {
-      if (!destroyed) el('query-status').textContent = `Opened ${opened.toLocaleString()} of ${queries.length.toLocaleString()} tabs before an error: ${error.message}. Missing queries can be retried once their tab state is checked.`;
+      if (!destroyed) queryStatus.textContent = `Opened ${opened.toLocaleString()} of ${queries.length.toLocaleString()} tabs before an error: ${error.message}. Missing queries can be retried once their tab state is checked.`;
     } finally {
       if (!destroyed && getProjectId() === projectAtConfirmation) {
         try { await refreshQueryState(); }
-        catch (error) { tabStateReady = false; el('query-status').textContent = error.message; }
+        catch (error) { tabStateReady = false; queryStatus.textContent = error.message; }
       }
       opening = confirming = false;
       if (startedOpening) notifyOpening();

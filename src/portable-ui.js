@@ -1,4 +1,5 @@
 import { dialogDecision } from './dialog-session.js';
+import { setDialogAction } from './dialogs.js';
 import { prepareDownloadBlob } from './download-blob.js';
 import { makeProjectArchive, openProjectArchive } from './portable-project.js';
 import { stageProject, readStagedProject, removeStagedProject } from './project-transfer.js';
@@ -68,12 +69,12 @@ export function initPortableUI({ getProject, isBusy, isDirty, flush, exclusive, 
     } catch (error) { clearSavedFeedback(); status.textContent = `Could not save project: ${error.message}`; throw error; }
     finally { if (token) await removeStagedProject(token).catch(() => {}); setBusy(previousBusy); }
   }
-  async function confirmReplacement({ title, message, confirmLabel = 'Continue' }) {
+  async function confirmReplacement({ title, message, confirmLabel = 'Continue', confirmIcon }) {
     available(); await flush();
     const dialog = el('project-replace-dialog'); if (dialog.open) return false;
     el('project-replace-title').textContent = title; el('project-replace-message').textContent = message;
     const note = el('project-replace-status'), saveButton = el('project-replace-save'), proceed = el('project-replace-continue');
-    note.textContent = ''; proceed.textContent = confirmLabel; saveButton.disabled = false;
+    note.textContent = ''; setDialogAction('project-replace-continue', confirmLabel, confirmIcon); saveButton.disabled = false;
     const saveFirst = async () => {
       saveButton.disabled = proceed.disabled = true;
       try { await save({ nested: true, note }); }
@@ -95,7 +96,7 @@ export function initPortableUI({ getProject, isBusy, isDirty, flush, exclusive, 
       available(); clearSavedFeedback(); setBusy(true); status.textContent = 'Checking project file…';
       const snapshot = await openProjectArchive(file);
       if (identity() !== expected) throw new Error('The project changed. Open the file again.');
-      if (getProject() && !await confirmReplacement({ title: 'Open another project?', message: 'Opening this project replaces the current one. Save the current project first if you want to keep it.', confirmLabel: 'Open project' })) { status.textContent = 'Open cancelled. The current project is unchanged.'; return; }
+      if (getProject() && !await confirmReplacement({ title: 'Open another project?', message: 'Opening this project replaces the current one. Save the current project first if you want to keep it.', confirmLabel: 'Open project', confirmIcon: 'project_open.svg' })) { status.textContent = 'Open cancelled. The current project is unchanged.'; return; }
       await flush(); token = await stageProject(snapshot);
       const result = await exclusive(async () => {
         const reply = await ext.runtime.sendMessage({ type: 'open-portable-project', projectId: expected, token });

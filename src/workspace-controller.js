@@ -144,7 +144,8 @@ export function initWorkspace({
       }
     },
     rows,
-    isProcessing: (url) => downloads.currentURL() === url || session.remoteDownloadURL === url,
+    isProcessing: (url) =>
+      url === (session.downloading ? downloads.currentURL() : session.remoteDownloadURL),
     createManualIndicator,
     onRow: (row, url) => session.recoveryFeedback?.apply?.(row, url),
     report,
@@ -1011,6 +1012,7 @@ export function initWorkspace({
             ? 'Clear the existing language assessments for saved texts?'
             : `Recheck the saved texts against ${languageName(value)}?`,
         confirmLabel: 'Recheck saved texts',
+        confirmIcon: 'recheck_language.svg',
       });
       if (recheck && !session.resetting) await recheckSavedTexts();
     });
@@ -1169,8 +1171,7 @@ export function initWorkspace({
         }
         ui.status.textContent =
           'No active project. Create a project to download and extract documents.';
-        document.getElementById('collection-status').textContent = 'No active project.';
-        document.getElementById('project-tab-count').textContent = 'No active project.';
+        document.getElementById('query-status').textContent = 'No active project.';
         return;
       }
       await storage.ensureStoredProject(session.projectId);
@@ -1180,6 +1181,7 @@ export function initWorkspace({
       session.ready = true;
       session.searchUI = initSearchUI({
         onCollectionsChange: invalidateArchive,
+        isCollecting: () => session.projectTabsUI?.isCollecting?.(),
         isRunning: () => session.running || session.downloading,
         seenCollectionIds: session.state.draft.seenCollections,
         getProjectId: () => session.projectId,

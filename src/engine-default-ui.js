@@ -1,5 +1,4 @@
 import { SETTINGS_KEY } from './settings.js';
-import { SEARCH_ENGINE_NAMES } from './search-engine-options.js';
 import { getExtensionAPI } from './extension-api.js';
 
 export function initEngineDefaultUI({ getProjectId }) {
@@ -10,7 +9,7 @@ export function initEngineDefaultUI({ getProjectId }) {
   function apply(settings) {
     if (destroyed || settings.revision < revision) return;
     revision = settings.revision; defaultEngine = settings.values.defaultEngine;
-    status.textContent = `Default for new projects: ${SEARCH_ENGINE_NAMES[defaultEngine]}.`;
+    status.textContent = '';
     controls();
   }
   async function refresh() {
@@ -20,10 +19,7 @@ export function initEngineDefaultUI({ getProjectId }) {
       apply(reply.settings);
     } catch (error) { if (!destroyed) { status.textContent = error.message; controls(); } }
   }
-  select.addEventListener('change', () => {
-    if (!saving && defaultEngine) status.textContent = `Default for new projects: ${SEARCH_ENGINE_NAMES[defaultEngine]}.`;
-    controls();
-  });
+  select.addEventListener('change', controls);
   button.addEventListener('click', async () => {
     if (button.disabled) return;
     const engine = select.value;

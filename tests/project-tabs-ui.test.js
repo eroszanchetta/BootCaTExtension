@@ -33,11 +33,14 @@ test('project-tab UI shows running/final outcomes and ignores replies from a des
   assert.equal(get('collect-project-tabs').disabled, true); assert.equal(get('stop-project-tabs').hidden, false);
   reply = { ok: true, count: 1, batch: { ...reply.batch, running: false, processed: 2, saved: 1, closed: 1, leftOpen: 1, details: [{ query: 'captcha', reason: 'CAPTCHA: left open' }] } };
   changed({ [SEARCH_TABS_KEY]: {} }, 'session'); await new Promise(resolve => setImmediate(resolve));
-  assert.match(get('project-tab-status').textContent, /1 result page saved; 1 tab closed/);
-  assert.equal(elements.has('project-tab-details'), false, 'removed Log elements are never accessed');
-  const previous = get('project-tab-status').textContent; vm.runInContext('ui.destroy()', context);
+  assert.match(get('query-status').textContent, /1 result page saved; 1 tab closed/);
+  for (const id of ['project-tab-count', 'project-tab-detail-summary', 'project-tab-status']) assert.equal(elements.has(id), false);
+  get('query-status').textContent = 'Opened 1 search tab.';
+  changed({ [SEARCH_TABS_KEY]: {} }, 'session'); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get('query-status').textContent, 'Opened 1 search tab.', 'polling cannot replay an older collection outcome');
+  const previous = get('query-status').textContent; vm.runInContext('ui.destroy()', context);
   reply = { ok: true, count: 100, batch: null }; changed({ [SEARCH_TABS_KEY]: {} }, 'session');
-  await new Promise(resolve => setImmediate(resolve)); assert.equal(get('project-tab-status').textContent, previous);
+  await new Promise(resolve => setImmediate(resolve)); assert.equal(get('query-status').textContent, previous);
 });
 
 test('only the current fully successful collection jumps to URLs, once; partial, stopped and historical batches stay put', async () => {
