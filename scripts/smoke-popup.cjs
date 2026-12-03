@@ -657,12 +657,7 @@ const assert = require('node:assert/strict');
         assert.equal(await workspace.locator('#preview-section, nav a[href="#preview-section"]').count(), 0);
         assert.equal(await workspace.locator('#preview-text').evaluate(text => text.readOnly), true);
         assert.equal(await workspace.locator('#text-review-save').isDisabled(), true);
-        await workspace.selectOption('#preview-language', 'eng');
-        await workspace.click('#save-preview-language');
-        await workspace.waitForFunction(() => document.querySelector('#text-review-status').textContent === 'Document language saved.');
-        await workspace.selectOption('#preview-language', '');
-        await workspace.click('#save-preview-language');
-        await workspace.waitForFunction(() => document.querySelector('#text-review-status').textContent === 'Automatic language detection restored.');
+        assert.equal(await workspace.locator('#confirm-preview-language').isVisible(), false);
 
         const bounds = await workspace.locator('#text-review-dialog').boundingBox();
         assert.ok(bounds.height >= 600 && bounds.width >= 800, `${name}: comfortable desktop text dialog`);

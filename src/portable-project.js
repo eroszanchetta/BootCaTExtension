@@ -65,6 +65,7 @@ export function validateProjectSnapshot(snapshot, version = PROJECT_VERSION) {
   const files = new Map(snapshot.stores.files.map(r => [r.name, r])), texts = new Map(snapshot.stores.texts.map(r => [r.url, r]));
   for (const text of texts.values()) for (const key of ['blob', 'rawBlob', 'originalBlob']) if ((key === 'blob' || text[key] !== undefined) && !(text[key] instanceof Blob)) fail('invalid extracted text.');
   for (const entry of snapshot.stores.documents) {
+    if (entry.deleted !== undefined && typeof entry.deleted !== 'boolean') fail('invalid corpus item deletion state.');
     if (!object(entry.record) || entry.record.url !== entry.url || !string(entry.record.outcome) || !Array.isArray(entry.fileNames) || !entry.fileNames.every(name => files.has(name)) || !integer(entry.originalBytes)) fail('invalid document record.');
     if (entry.doc !== null) {
       const d = entry.doc, e = d?.extraction;

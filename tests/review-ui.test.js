@@ -53,6 +53,19 @@ test('Corpus Builder combines URL and status filters and opens pending, failed a
     assert.match(await zip.get('url_list.txt').text(), /wikipedia.test\/review/);
     await app.removeItem(app.itemRow(review));
     assert.deepEqual(app.itemRows(), []);
-    assert.deepEqual((await store.loadWorkspace('review')).items.map(item => item.url), [ready, failed, textless]);
+    await app.click('export');
+    const changed = await readPortableZIP(app.archive());
+    assert.deepEqual((await changed.get('url_list.txt').text()).trim().split('\n').sort(), [ready, failed].sort());
+    assert.deepEqual((await changed.get('url_list_excluded.txt').text()).trim().split('\n').sort(), [textless, review].sort());
+    app.filterStatus('deleted');
+    assert.deepEqual(app.itemRows().map(app.itemURL), [review]);
+    await app.removeItem(app.itemRow(review));
+    app.filterStatus('');
+    assert.equal(app.itemStatus(app.itemRow(review)), 'review');
+    await app.click('export');
+    const restored = await readPortableZIP(app.archive());
+    assert.ok((await restored.get('url_list.txt').text()).split('\n').includes(review));
+    assert.deepEqual((await restored.get('url_list_excluded.txt').text()).trim().split('\n'), [textless]);
+    assert.equal((await store.loadWorkspace('review')).items.find(item => item.url === review).deleted, undefined);
   } finally { delete globalThis.indexedDB; }
 });

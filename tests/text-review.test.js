@@ -94,7 +94,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
 `], { input: Buffer.from(await reopened.archive().arrayBuffer()), encoding: 'utf8' }));
     assert.equal(result.text, edited + '\nAnother edit.\n'); assert.equal(result.baseline, baseline); assert.equal(result.raw, raw + '\n'); assert.equal(result.original, 'source');
     assert.equal(result.characters, entry.doc.extraction.characters); assert.equal(result.revision, 2);
-    await storage.removeDocument('editing', entry.url); assert.equal(await storage.readOriginalText('editing', entry.url), null);
+    await storage.removeDocument('editing', entry.url); assert.ok(await storage.readOriginalText('editing', entry.url));
   } finally { delete globalThis.indexedDB; }
 });
 

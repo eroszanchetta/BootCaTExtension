@@ -231,19 +231,21 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.click('#cancel-url-edit');
     assert.equal(await page.locator('#url-items li').count(), 0);
     await setURLs('https://one.test/\nhttps://two.test/');
-    assert.equal(await page.locator('#undo-url-removal').isVisible(), true);
-    assert.equal(await page.locator('#undo-url-removal').isDisabled(), true);
     await page.locator('#url-items li .preview-button').first().click();
     await page.waitForFunction(() => document.querySelector('#preview-meta').textContent === 'Pending');
     assert.equal(await page.locator('#preview-source').getAttribute('href'), 'https://one.test/');
     assert.equal(await page.locator('#url-items li').first().getByRole('link', { name: 'Open source' }).locator('img').getAttribute('src'), 'icons/open_source.svg');
     await page.click('#text-review-close');
-    await page.locator('#url-items li').first().getByRole('button', { name: 'Remove item' }).click();
+    await page.locator('#url-items li').first().getByRole('button', { name: 'Delete item' }).click();
     await page.waitForFunction(() => document.querySelectorAll('#url-items li').length === 1);
     assert.equal(await page.locator('#confirmation-dialog[open]').count(), 0);
-    await page.click('#undo-url-removal');
+    await page.selectOption('#corpus-status-filter', 'deleted');
+    const restore = page.getByRole('button', { name: 'Restore item' });
+    assert.equal(await restore.locator('img').getAttribute('src'), 'icons/restore_item.svg');
+    await restore.click();
+    await restore.waitFor({ state: 'detached' });
+    await page.selectOption('#corpus-status-filter', '');
     await page.waitForFunction(() => document.querySelectorAll('#url-items li').length === 2);
-    assert.equal(await page.locator('#undo-url-removal').isDisabled(), true);
     assert.deepEqual(await page.locator('#url-items a').evaluateAll(links => links.map(link => link.href)), ['https://one.test/', 'https://two.test/']);
     await setURLs('');
     let cancelUnload = false;
@@ -302,16 +304,18 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       else await page.click(accept ? '#confirmation-accept' : '#confirmation-cancel');
       await page.locator('#confirmation-dialog[open]').waitFor({ state: 'hidden' });
     }
+    async function startNewProject() {
+      await page.click('#new-project');
+      await page.locator('#project-replace-dialog[open]').waitFor();
+      assert.equal(await page.locator('#project-dialog[open]').count(), 0);
+      assert.match(await page.locator('#project-replace-message').innerText(), /closes the current one/);
+      assert.deepEqual(await page.locator('#project-replace-dialog .actions button').allTextContents(), ['Create new Project', 'Save Current Project', 'Cancel']);
+      await page.click('#project-replace-continue');
+      await page.locator('#project-dialog[open]').waitFor();
+    }
     async function submitProject() {
-      const replacing = !!(await page.inputValue('#project-name'));
       const nextName = await page.inputValue('#project-dialog-name');
       await page.click('#project-dialog-submit');
-      if (replacing) {
-        await page.locator('#project-replace-dialog[open]').waitFor();
-        assert.equal(await page.locator('#project-replace-message').innerText(), 'Creating a new project replaces the current one. Save the current project first if you want to keep it.');
-        await page.click('#project-replace-continue');
-        await page.locator('#project-replace-dialog[open]').waitFor({ state: 'hidden' });
-      }
       await page.waitForFunction(name => document.querySelector('#project-name').value === name && !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled, nextName);
     }
     await page.click('#open-settings');
@@ -525,7 +529,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     assert.match(await page.locator('#prepared-queries li').first().innerText(), /Collected/);
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), false);
 
-    await page.click('#new-project');
+    await startNewProject();
     await page.selectOption('#project-dialog-language', 'none'); await page.fill('#project-dialog-name', 'Tab reset project'); await submitProject();
     await page.waitForFunction(() => !document.querySelector('#urls').disabled && document.querySelector('#project-tab-count').textContent.startsWith('0 of 0 project search tabs loaded.'));
     await assertCollapsed(); await openPanels();
@@ -547,26 +551,43 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     assert.equal(await page.locator('#project-name').getAttribute('readonly'), '');
     await page.click('#rename-project'); await page.fill('#project-dialog-name', 'Energy corpus'); await page.click('#project-dialog-submit');
     assert.equal(await page.inputValue('#urls'), 'https://corpus.test/article');
+    async function clearDeletedFixtures() {
+      await page.evaluate(async () => {
+        const { transaction } = await import('./storage-db.js');
+        await transaction(['documents', 'files', 'texts', 'meta'], 'readwrite', tx => {
+          const docs = tx.objectStore('documents'), meta = tx.objectStore('meta');
+          const request = docs.getAll(), batch = meta.get('batch'), order = meta.get('documentOrder');
+          order.onsuccess = () => {
+            const deleted = request.result.filter(item => item.deleted);
+            for (const item of deleted) {
+              docs.delete(item.url);
+              tx.objectStore('texts').delete(item.url);
+              for (const name of item.fileNames) tx.objectStore('files').delete(name);
+              batch.result.storedBytes -= item.originalBytes;
+            }
+            meta.put(batch.result);
+            const removed = new Set(deleted.map(item => item.url));
+            meta.put({ ...order.result, urls: order.result.urls.filter(url => !removed.has(url)) });
+          };
+        });
+      });
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    }
     async function deleteAllRows() {
       await closeTextReview(); await openBuilder();
       await page.fill('#corpus-url-filter', '');
       await page.selectOption('#corpus-status-filter', '');
-      const first = page.locator('#url-items li').first();
-      while (await first.count()) {
-        const url = await first.locator('a').getAttribute('href');
-        const saved = await page.evaluate(async url => {
-          const storage = await import('./project-store.js');
-          const state = await storage.readDownloadTarget(await storage.storedProjectId(), url);
-          return !!state.entry?.doc;
-        }, url);
-        if (saved) await clickConfirmed('#url-items .delete-button');
-        else await first.locator('.delete-button').click();
-        await page.locator('#url-items li').filter({ has: page.locator(`a[href="${url}"]`) }).waitFor({ state: 'detached' });
+      if (await page.locator('#url-items li').count()) {
+        await setURLs('');
+        await page.locator('#url-items li').first().waitFor({ state: 'detached' });
       }
+      // Later independent fixtures reuse source URLs. Clear the trash in this
+      // fixture database so those scenarios exercise a fresh download.
+      await clearDeletedFixtures();
     }
     for (const extractor of ['readability', 'defuddle']) {
       if (extractor === 'defuddle') {
-        await clickConfirmed('#url-items .delete-button');
+        await deleteAllRows();
         await page.waitForFunction(() => !document.querySelector('#url-items li') && !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
         await setURLs('https://corpus.test/article');
       }
@@ -805,7 +826,6 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await page.locator('#export').isDisabled(), true);
     assert.match(await page.locator('#export-status').innerText(), /Corpus saved/);
     await page.locator('#url-items .delete-button').first().click();
-    await page.click('#confirmation-accept');
     await page.waitForFunction(() => document.querySelector('#build-counter').textContent === '1 item');
     await page.waitForFunction(() => !document.querySelector('#export').disabled);
     assert.match(await page.locator('#export-status').innerText(), /Project changed/);
@@ -920,36 +940,21 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.click('#url-items .preview-button');
     await page.waitForFunction(() => document.querySelector('#preview-text').value.includes('Renewable energy'));
     assert.ok((await page.inputValue('#preview-text')).includes('Renewable energy'));
-    await clickConfirmed('#url-items .delete-button', 'escape');
-    assert.equal(await page.locator('#url-items li').count(), 1);
-    await clickConfirmed('#url-items .delete-button');
+    await page.click('#preview-delete');
     await page.waitForFunction(() => document.querySelectorAll('#url-items li').length === 0);
     assert.equal(await page.locator('#url-items li').count(), 0);
     assert.equal(await page.inputValue('#preview-text'), '');
     assert.equal(await page.locator('#export').isDisabled(), true);
     assert.equal(await page.locator('#add-saved, #clear-saved').count(), 0);
     await page.waitForFunction(async () => (await (await import('./page-store.js')).readSavedPages()).length === 0);
-    const recapture = await page.evaluate(tabId => (globalThis.browser ?? chrome).runtime.sendMessage({ type: 'save-page', tabId }), tabId);
-    assert.equal(recapture.ok, true);
-    const recoveredURL = page.locator('#url-items li[data-status=ready]').filter({ hasText: 'https://corpus.test/blocked' });
-    await recoveredURL.waitFor();
-    await recoveredURL.locator('.preview-button').click();
-    await page.waitForFunction(() => document.querySelector('#preview-text').value.length > 0);
-    await closeTextReview();
-    await recoveredURL.getByRole('button', { name: /Remove item/ }).click();
-    await page.locator('#confirmation-dialog[open]').waitFor();
-    assert.match(await page.locator('#confirmation-message').innerText(), /already been downloaded/);
-    await page.click('#confirmation-cancel');
-    await recoveredURL.waitFor();
-    assert.equal(await page.locator('#url-items li[data-status=ready]').count(), 1);
-    await recoveredURL.getByRole('button', { name: /Remove item/ }).click();
-    await page.click('#confirmation-accept');
-    await recoveredURL.waitFor({ state: 'detached' });
-    assert.equal(await page.locator('#url-items li[data-status=ready]').count(), 0);
-    assert.equal(await page.locator('#undo-url-removal').isVisible(), true);
-    assert.equal(await page.locator('#undo-url-removal').isDisabled(), true);
-    await setURLs('https://corpus.test/blocked');
-    await page.locator('#url-items li[data-status=pending]').waitFor();
+    await page.selectOption('#corpus-status-filter', 'deleted');
+    const deletedItem = page.locator('#url-items li[data-status=deleted]').filter({ hasText: 'https://corpus.test/blocked' });
+    await deletedItem.getByRole('button', { name: 'Restore item' }).click();
+    await deletedItem.waitFor({ state: 'detached' });
+    await page.selectOption('#corpus-status-filter', '');
+    await page.locator('#url-items li[data-status=ready]').filter({ hasText: 'https://corpus.test/blocked' }).waitFor();
+    await page.locator('#url-items li').filter({ hasText: 'https://corpus.test/blocked' }).getByRole('button', { name: 'Delete item' }).click();
+    await page.locator('#url-items li').filter({ hasText: 'https://corpus.test/blocked' }).waitFor({ state: 'detached' });
     console.log('Automatic failed URL recovery, inert UTF-8 snapshots and inbox consumption passed.');
     await setURLs(`${pdfOrigin}/session-document\n${pdfOrigin}/always-blocked.pdf`);
     await page.click('#start');
@@ -1075,15 +1080,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await setURLs('https://corpus.test/keep-on-cancel');
     await page.click('#new-project');
     assert.equal(await page.inputValue('#project-name'), 'Energy corpus');
-    await page.click('#project-dialog-cancel');
+    await page.locator('#project-replace-dialog[open]').waitFor();
+    await page.click('#project-replace-dialog button[value=cancel]');
     assert.equal(await page.inputValue('#urls'), 'https://corpus.test/keep-on-cancel');
-    await page.click('#new-project');
+    await startNewProject();
     await page.selectOption('#project-dialog-language', 'none'); await page.fill('#project-dialog-name', 'Fresh corpus');
-    await page.click('#project-dialog-submit'); await page.locator('#project-replace-dialog[open]').waitFor();
-    await page.click('#project-replace-dialog button[value=cancel]'); await page.locator('#project-dialog[open]').waitFor();
-    assert.equal(await page.inputValue('#project-name'), 'Energy corpus');
-    assert.equal(await page.inputValue('#urls'), 'https://corpus.test/keep-on-cancel');
-    assert.equal(await page.inputValue('#project-dialog-name'), 'Fresh corpus');
     await submitProject();
     await page.waitForFunction(() => document.querySelector('#project-name')?.value === 'Fresh corpus' && !document.querySelector('#new-project').disabled);
     await page.waitForFunction(() => !document.querySelector('#urls').disabled);
@@ -1119,6 +1120,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.click('#url-items li:is([data-status=failed],[data-status=extraction],[data-status=review]) .preview-button');
     await page.waitForFunction(() => document.querySelector('#preview-text').value.includes('Renewable energy'));
     assert.match(await page.locator('#preview-meta').innerText(), /Detected English/);
+    await page.click('#confirm-preview-language');
+    await page.waitForFunction(() => document.querySelector('#text-review-status').textContent === 'Corpus language confirmed.');
+    assert.equal(await page.locator('#confirm-preview-language').isVisible(), false);
     await closeTextReview();
     await page.selectOption('#project-language', 'none');
     await page.click('#recheck-language');
@@ -1232,7 +1236,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.waitForFunction(() => !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled && document.querySelectorAll('#prepared-queries a').length === 1);
     assert.equal(await page.inputValue('#search-site'), 'https://research.example.edu/path');
     assert.ok((await page.locator('#prepared-queries a').innerText()).includes('site:research.example.edu'));
-    await page.click('#new-project'); await page.fill('#project-dialog-name', 'Saved defaults');
+    await startNewProject(); await page.fill('#project-dialog-name', 'Saved defaults');
     await page.selectOption('#project-dialog-language', 'none'); await submitProject();
     await page.waitForFunction(() => document.querySelector('#project-name').value === 'Saved defaults' && !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
     await assertCollapsed(); await openPanels();

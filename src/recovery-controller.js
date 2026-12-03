@@ -164,12 +164,11 @@ export function createRecoveryController(
       for (const item of pending) {
         if (session.resetting) return;
         const latest = await storage.loadWorkspace(session.projectId);
+        const source = parseURLs(item.url).urls[0] || item.url;
         const previous =
-          latest.entries.find((entry) => entry.url === item.url) ||
-          latest.entries.find(
-            (entry) => parseURLs(entry.record.finalURL || '').urls[0] === item.url,
-          );
-        const url = previous?.url || item.url;
+          latest.items.find((entry) => entry.url === source) ||
+          latest.items.find((entry) => parseURLs(entry.record.finalURL || '').urls[0] === source);
+        const url = previous?.url || source;
         if (session.previewURL === url && session.textReview?.isDirty()) {
           session.capturesPending = true;
           ui['saved-status'].textContent =
@@ -182,7 +181,11 @@ export function createRecoveryController(
             const page = await readSavedPage(item.url);
             if (!page || page.id !== item.id) return;
             const current = (await storage.readDownloadTarget(session.projectId, url)).entry;
-            if (current?.doc?.captureId === page.id || current?.doc?.editRevision > 0) {
+            if (
+              current?.deleted ||
+              current?.doc?.captureId === page.id ||
+              current?.doc?.editRevision > 0
+            ) {
               await removeSavedPage(page);
               return;
             }
