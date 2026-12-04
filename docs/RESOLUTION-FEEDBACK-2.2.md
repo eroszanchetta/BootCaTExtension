@@ -1,5 +1,7 @@
 # Resolution feedback follow-up — 2.2
 
+> Historical 2.2 development record. See the [current 2.3 user guide](USER-GUIDE.md#corpus-builder) for Corpus Builder, deletion, restoration and language confirmation.
+
 Agreed and implemented on 27 November 2026. See PLAN-2.2.md for package scope.
 
 ## Google result links

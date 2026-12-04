@@ -1,4 +1,4 @@
-# Chrome Web Store listing draft — version 2.2
+# Chrome Web Store listing draft — version 2.3
 
 Name (from manifest): BootCaT — Bootstrap Corpora and Terms
 
@@ -54,8 +54,9 @@ Source code: https://github.com/eroszanchetta/BootCaTExtension
 
 ## Version update text
 
-Use the short store update text in [RELEASE-NOTES-2.2.md](RELEASE-NOTES-2.2.md).
-Update the existing listing; the displayed release is 2.2 and package version is 2.2.0.
+BootCaT 2.3 brings URLs and documents together in Corpus Builder. Filter by URL or status during a build, open any item to preview its text and review issues, and delete or restore items as needed. Search now shows query and collection progress in one place. Project language changes offer to recheck saved texts, and you can confirm the corpus language when detection needs review. Processing stays in your browser.
+
+Update the existing listing with package version 2.3.0.
 
 ## Complete before submission
 

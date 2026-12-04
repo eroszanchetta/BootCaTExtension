@@ -4,7 +4,7 @@ These notes describe the shared implementation in `src/`. Build/install instruct
 
 ## What is saved?
 
-Search collections persist locally in this extension's Chrome profile, across workspace reloads and browser restarts. They are not synced to an external service. A collection records:
+Search collections persist locally in this extension's browser profile, across workspace reloads and browser restarts. They are not synced to an external service. A collection records:
 
 - Engine and adapter version.
 - Query, full results-page URL and collection time.
@@ -13,19 +13,19 @@ Search collections persist locally in this extension's Chrome profile, across wo
 
 Result positions describe extraction order on the page, not absolute rankings across pagination. They can contain gaps when candidates were duplicated or skipped. Selectors attempt to exclude common ad containers, but result filtering is heuristic: review the URL list.
 
-The same URL found by multiple engines/queries appears once in the unique-URL preview while retaining all source occurrences. Recollecting the exact same engine/page URL replaces its previous snapshot. Different pages and queries are kept separately. There is a limit of 100 saved pages / 5,000 result occurrences, and at most 200 usable results per collection. The preview displays the first 200 unique URLs; exports contain all saved records. The editable download list has no hard count cap; above 500 URLs it displays a performance warning.
+A URL found by several engines or queries appears once in Corpus Builder. Saved search snapshots retain the separate source occurrences. Recollecting the same engine and page URL replaces its snapshot. The editable URL list has no fixed count limit and warns above the configured threshold.
 
-**Export searches JSON** saves both the original collections and a merged list with provenance, without downloading the linked pages. **Clear searches** asks for confirmation and clears saved collection metadata only; URLs already added to the download list remain there. Uninstalling the extension removes its stored collections. JSON export is a backup for inspection/reuse; this version does not yet import backups.
+Corpus export includes `searches.json` with the original collections and provenance. **Save Project** backs up those records together with the rest of the project.
 
 The download ZIP contains:
 
 - `pages/`: original successful response bodies, with numbered, safe filenames.
-- `corpus/`: selected extracted texts, one UTF-8 `.txt` file per document. There are no source headers or metadata injected into the text.
+- `corpus/`: usable extracted texts, one UTF-8 `.txt` file per document. There are no source headers or metadata injected into the text.
 - `results.json`: download outcomes, final response URLs, content types and errors.
-- `extraction.json`: extraction status, extractor/version, input encoding, title, language if reported, character count, warnings and inclusion decisions. Metadata contains no duplicate full text.
+- `extraction.json`: extraction status, extractor/version, input encoding, title, language if reported, character count, warnings and assessment metadata. Metadata contains no duplicate full text.
 - `searches.json`: all currently saved search collections at export time, including any results you subsequently excluded from the download list. Match source URLs to `results.json` when analysing provenance.
 
-Original Blobs, extracted-text Blobs, document metadata, inclusion decisions, URL drafts and progress persist in IndexedDB. Reopening restores the project; the existing Resume downloads button retries unfinished URLs and skips completed pages. A document commit atomically saves original, text, metadata and progress. Search collections remain in extension-local storage. Export before clearing browser data/uninstalling; only pre-upgrade RAM-only batches need to be exported before updating.
+Original Blobs, extracted-text Blobs, item metadata, deletion state, URL drafts and progress persist in IndexedDB. Reopening restores the project; the existing Resume build button retries unfinished URLs and skips completed pages. A document commit atomically saves original, text, metadata and progress. Search collections remain in extension-local storage. Export before clearing browser data/uninstalling; only pre-upgrade RAM-only batches need to be exported before updating.
 
 ## Text extraction and review
 
@@ -35,19 +35,19 @@ HTML is decoded using BOM precedence, then the HTTP charset, then an HTML meta c
 
 A detached DOM is passed to the chosen extractor with a 60,000-element limit. Readability uses a 500-character candidate threshold and returns a content DOM. Defuddle receives the original source URL, runs its synchronous `parse()` method, and returns cleaned HTML that is parsed into a second detached DOM. Additional network requests during extraction are explicitly disabled. Both results are converted to text with paragraph/heading/list boundaries and spaces between table cells. We do not concatenate `textContent` from the whole page. Paragraph spacing and horizontal whitespace are normalized; original case, spelling, punctuation and diacritics are preserved. Code indentation and table layout are not preserved. Title/author/source metadata stays out of the body text unless the extractor itself retains a heading in the extracted content.
 
-Neither extractor always finds the right content. Technical lists, glossaries, tables and multi-column pages deserve particular attention. Empty or failed extractions are excluded with a message; there is no automatic whole-page-text fallback. Successful texts below 200 characters are flagged but included for review. A few common login/access-check titles are heuristically flagged and excluded by default. These are warnings and rules, not confidence scores or a comprehensive CAPTCHA detector. A returned nonempty text can still contain boilerplate.
+Neither extractor always finds the right content. Technical lists, glossaries, tables and multi-column pages deserve particular attention. Empty or failed extractions are excluded with a message; there is no automatic whole-page-text fallback. Successful texts below 200 characters are flagged but included for review. A few common login/access-check titles are heuristically flagged for review. These are warnings and rules, not confidence scores or a comprehensive CAPTCHA detector. A returned nonempty text can still contain boilerplate.
 
-HTML/plain-text responses above **3 MiB** skip extraction to limit memory and UI stalls; their originals remain in the ZIP. Downloads allow 50 MiB per response, with no fixed total batch ceiling. Size failures have an explicit review status and a `DOWNLOAD_TOO_LARGE` metadata code. Browser quota errors stop processing without deleting completed results. Parsing is synchronous in the workspace tab and may briefly pause the interface; Stop takes effect between synchronous HTML extraction operations; PDF/DOCX extraction also observes cancellation. Decoded strings/DOMs for the current document still require working memory. ZIP export streams CRC calculation over stored Blobs and assembles native Blob references; native browser export limits still apply.
+HTML/plain-text responses above **3 MiB** skip extraction to limit memory and UI stalls; their originals remain in the ZIP. Downloads allow 50 MiB per response, with no fixed total batch ceiling. Size failures have an explicit review status and a `DOWNLOAD_TOO_LARGE` metadata code. Browser quota errors stop processing without deleting completed results. Parsing is synchronous in the workspace tab and may briefly pause the interface; Pause takes effect between synchronous HTML extraction operations; PDF/DOCX extraction also observes cancellation. Decoded strings/DOMs for the current document still require working memory. ZIP export streams CRC calculation over stored Blobs and assembles native Blob references; native browser export limits still apply.
 
 New PDFs also retain baseline extracted text in `raw-pdf/`, separate from the selected, formatted text in `corpus/`. Cleanup normalizes whitespace and replaces each newline not immediately preceded by an ASCII dot (`.`) with a space, including page boundaries. Other punctuation does not preserve a newline. Hyphen characters and item/page order remain; there is no word repair, column reordering or header/footer removal. Raw and formatted bodies are separate Blobs in the existing text store; metadata records the raw filename and formatting rules/counts without either full body. Existing saved projects do not need a schema migration or automatic re-extraction.
 
-Use each row's **Include** checkbox to choose the corpus output. Original files are retained even when excluded or unsupported. Changing inclusion invalidates the cached ZIP, so the next save reflects your decisions. **Preview text** is read only; edit the exported `.txt` files if manual corrections are needed. No combined corpus file is generated: separate documents preserve document boundaries for concordancers.
+Corpus output uses active items with usable text. Use **Delete item** to omit a source and **Restore item** under the Deleted filter to recover it. Item details allow text preview and edits. The corpus stores separate text files to preserve document boundaries.
 
 The extension never inserts downloaded HTML or extracted HTML into its live interface. Preview uses a textarea value. A content security policy permits bundled images for the logo and blocks remote image/frame/object resource loads; page scripts are not executed. The HTML extractors are bundled locally, with their licences and source hashes in `src/vendor/`. Users do not install dependencies or download library code at runtime.
 
 ## Document extraction
 
-PDF/DOCX details, omissions and limits are documented in the [user guide](USER-GUIDE.md#pdf-and-docx-extraction). Binary adapters return the same status/text/inclusion/metadata contract as HTML. PDF.js receives a copy of the bytes, so transferring its input to a worker does not detach the original ZIP payload. Binary parsing errors stay extraction failures rather than being reported as network errors. Generic MIME responses are identified using PDF signatures or a Word document part inside a bounded ZIP directory; file extensions alone never turn a login HTML page into a PDF.
+PDF/DOCX details, omissions and limits are documented in the [user guide](USER-GUIDE.md#pdf-and-docx-extraction). Binary adapters return the same status/text/metadata contract as HTML. PDF.js receives a copy of the bytes, so transferring its input to a worker does not detach the original ZIP payload. Binary parsing errors stay extraction failures rather than being reported as network errors. Generic MIME responses are identified using PDF signatures or a Word document part inside a bounded ZIP directory; file extensions alone never turn a login HTML page into a PDF.
 
 ## Encoded links and changing layouts
 

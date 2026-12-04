@@ -1,4 +1,4 @@
-# Chrome Web Store submission — BootCaT 2.2.0
+# Chrome Web Store submission — BootCaT 2.3.0
 
 Updated 28 November 2026 for the 2.2 update. This guide prepares a submission; it does not publish one.
 Build and submit the browser-specific package from the tested release commit.
@@ -6,7 +6,7 @@ Build and submit the browser-specific package from the tested release commit.
 ## Update the existing listing
 
 Use the Google account that owns the current BootCaT listing. Keep its extension ID and
-publisher identity. Do not create another listing for 2.2. Confirm that 2.2.0 has not already
+publisher identity. Do not create another listing for 2.3. Confirm that 2.3.0 has not already
 been uploaded or published; a new upload must have a version greater than the store's
 current version. Confirm account access and 2-Step Verification before submission.
 
@@ -27,14 +27,14 @@ node scripts/verify-release-package.mjs
 
 Outputs:
 
-- `dist/packages/bootcat-chromium-2.2.0.zip`: upload this to Chrome Web Store.
-- `dist/packages/bootcat-source-2.2.0.zip`: keep as the corresponding source release; supply
+- `dist/packages/bootcat-chromium-2.3.0.zip`: upload this to Chrome Web Store.
+- `dist/packages/bootcat-source-2.3.0.zip`: keep as the corresponding source release; supply
   it to reviewers if requested and make source available to users as required by the GPL.
 - `dist/packages/bootcat-privacy.html`: a standalone public privacy-policy page.
 
 Do not upload the Firefox ZIP or the source ZIP as the extension. Chrome normally receives
 one extension ZIP, unlike Mozilla's separate source-upload workflow. package.json and
-package-lock.json already specify 2.2.0; do not increment them unless that version has
+package-lock.json already specify 2.3.0; do not increment them unless that version has
 already been used in the store. Build all release artifacts from the same final commit.
 
 `npm run export:privacy` exports just the public policy without installing PDF.js.
@@ -61,12 +61,12 @@ Version 2.1 is already published in both stores. The Red Titanium notice was his
 The 2.2 build retains the reviewed removal of obsolete core-js IE/ActiveX/iframe and dynamic Function fallbacks from both legacy PDF.js bundles. No other dependency change is made. See [PDFJS-STORE-BUILD.md](PDFJS-STORE-BUILD.md) for exact changes, guards and provenance. Verify the exact upload ZIP:
 
 ```sh
-node scripts/verify-release-package.mjs dist/packages/bootcat-chromium-2.2.0.zip
+node scripts/verify-release-package.mjs dist/packages/bootcat-chromium-2.3.0.zip
 ```
 
 Suggested reviewer explanation:
 
-> BootCaT 2.2.0 updates the existing 2.1.0 installation. It adds local manual text recovery, project length filters, selectable native/franc language detection and an additional diagnostics worksheet in Report.xlsx. Browser/version and detector diagnostics are retained locally and in user-exported files; there is no telemetry or external text-processing service. Permissions, supported browser minimums and pinned dependencies are unchanged. The previously reviewed PDF.js compatibility preparation, local worker, restrictive CSP and hash-guarded reproducible build are retained.
+> BootCaT 2.3 brings URLs and documents together in Corpus Builder. Filter by URL or status during a build, open any item to preview its text and review issues, and delete or restore items as needed. Search now shows query and collection progress in one place. Project language changes offer to recheck saved texts, and you can confirm the corpus language when detection needs review. Processing stays in your browser. The existing extension identity and permissions are unchanged. The reviewed PDF.js compatibility preparation and local worker remain in place.
 
 ## Upload and complete the listing
 
@@ -178,10 +178,10 @@ Use desktop Chrome 120 or later. No BootCaT account or API key is required.
 2. Expand Seeds & Tuples. Enter five seeds, generate a few tuples, and prepare searches.
    Use DuckDuckGo or Ecosia; Google may require its own login or CAPTCHA.
 3. Open project searches individually or with **Run all queries** after confirming the tab count and CAPTCHA warning. Wait for
-   loading badges, then **Add URLs and close search tabs**. Only tabs opened for
+   loading badges, then **Collect results and close search tabs**. Only tabs opened for
    the current project are tracked for this batch action.
-4. Alternatively enter https://www.iana.org/help/example-domains into URLs and download it.
-   Review extracted text with **Preview text** (Edit, Save, Cancel), then **Export Corpus** in Project. Export contains original
+4. Alternatively enter https://www.iana.org/help/example-domains using **Edit URLs** in Corpus Builder and click **Build Corpus**.
+   Review extracted text by opening its item row (Edit, Save, Cancel), then **Export Corpus** in Project. Export contains original
    documents, texts, Report.xlsx and plain-text seeds/tuples/URL lists.
 5. Visit a normal HTML page and use Add this page to corpus in the popup. Reopening the popup should
    indicate that the page is already included in the current corpus.
@@ -197,9 +197,9 @@ https://github.com/eroszanchetta/BootCaTExtension.
 
 ## Release materials and checks
 
-Use [RELEASE-NOTES-2.2.md](RELEASE-NOTES-2.2.md) for What is new and
-[RELEASE-CHECKLIST-2.2.md](RELEASE-CHECKLIST-2.2.md) for final-package/upgrade testing.
-Refresh actual Chrome screenshots of the Project section, Build Corpus/text review and popup.
+Use [RELEASE-NOTES-2.3.md](RELEASE-NOTES-2.3.md) for What is new and
+[RELEASE-CHECKLIST-2.3.md](RELEASE-CHECKLIST-2.3.md) for final-package/upgrade testing.
+Refresh actual Chrome screenshots of the Project section, Corpus Builder/item details and popup.
 Verify the hosted privacy-policy page matches the newly generated public policy.
 
 Reviewer checks should also include Settings; Save Project/Open Project with a .bootcat file;
@@ -220,14 +220,14 @@ Portable project review: Save Project downloads a .bootcat ZIP containing all pr
 
 - Update an existing listing and deferred publication: https://developer.chrome.com/docs/webstore/update
 
-Search-status checks inspect only tracked project result tabs for verification-page evidence and usable results. They do not collect/save results, click challenges, reload pages or inspect unrelated tabs. Recovery in one tab prompts independent checks of blocked siblings for the same engine. Unreadable Google links provide sign-in-or-switch-engine guidance. Save Project feedback identifies a download request, not verified filesystem completion; Download again permits retry without changing the project.
+Search-status checks inspect only tracked project result tabs for verification-page evidence and usable results. They do not collect/save results, click challenges, reload pages or inspect unrelated tabs. Recovery in one tab prompts independent checks of blocked siblings for the same engine. Unreadable Google links provide sign-in-or-switch-engine guidance. Save Project shows the archive filename for five seconds. The browser manages the file download.
 
-## Additional 2.2 reviewer checks
+## Additional 2.3 reviewer checks
 
-- In Settings → This project, set minimum/maximum characters and select the web-page extractor. Save closes the dialog; the top-right ×, Cancel and Escape discard unsaved drafts. Technical processing limits remain separate. Use as defaults affects new projects only.
+- In Settings → This project, set minimum/maximum characters and select the web-page extractor. Save closes the dialog; the top-right close button, Cancel and Escape discard unsaved drafts. Technical processing limits remain separate. Use as defaults affects new projects only.
 - Check Native API with franc fallback, Native API only and franc only. New projects default to native with fallback; older projects retain franc. A strategy change affects future checks; explicitly recheck saved texts to replace assessments. Unverified native coverage and API failures use franc only in fallback mode; uncertain/mismatched native results are not replaced. There is no accuracy-improvement claim.
-- Export Corpus: Report.xlsx keeps Corpus metadata and adds Language detection, including excluded documents and one row per retained sample. Rechecking replaces the previous assessment; this is not a history of earlier experiments.
-- Resolve an issue by importing/dropping a downloaded file, manually entering text, or Include anyway. Check brief feedback, a hand tooltip, row reveal/highlight and original-file retention. A completed banner changes to green when the last issue is cleared. Go to export highlights a small area around the export button.
+- Export Corpus: Report.xlsx keeps Corpus metadata and adds Language detection, with diagnostics for retained export records and one row per retained sample. Rechecking replaces the previous assessment; this is not a history of earlier experiments.
+- Resolve an issue by importing/dropping a downloaded file, manually entering text, or confirming the corpus language. Check brief feedback, a hand tooltip, row reveal/highlight and original-file retention. A completed banner changes to green when the last issue is cleared. Go to export highlights a small area around the export button.
 - Manually mark an empty query as No results, then rerun it. Unreadable Google result links must retain sign-in/change-engine guidance rather than being treated as empty pages. DuckDuckGo appended result sets can be collected again; unknown candidates remain reviewable.
 
-No Bing adapter, pseudo-XML export, OCR, system-notification permission or remote language service is included in 2.2. These instructions prepare review material and do not submit or publish anything.
+No Bing adapter, pseudo-XML export, OCR, system-notification permission or remote language service is included in 2.3. These instructions prepare review material and do not submit or publish anything.

@@ -7,7 +7,7 @@ legacy defaults and deliberate manual decisions.
 
 ## Criterion
 
-Add a descriptor to DOCUMENT_CRITERIA in document-assessment.js and its focused
+Add a descriptor to the criteria registry in document-assessment.js and its focused
 implementation under document-criteria/. Supply pending-warning detection, a
 brief description, acceptance handling/action and (for synchronous criteria) an
 assessment function. Preserve inclusionBaseline / resolveInclusion: clearing one

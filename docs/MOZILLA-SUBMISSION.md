@@ -1,4 +1,4 @@
-# Mozilla Add-ons submission — BootCaT 2.2.0
+# Mozilla Add-ons submission — BootCaT 2.3.0
 
 Updated 28 November 2026 for the 2.2 update. This is a submission checklist, not a claim of approval.
 
@@ -20,9 +20,9 @@ npm run lint:firefox
 
 `npm run package` builds both browser extensions and the corresponding source ZIP:
 
-- `dist/packages/bootcat-firefox-2.2.0.zip`: Firefox extension to upload to AMO.
-- `dist/packages/bootcat-source-2.2.0.zip`: source archive to supply to reviewers.
-- `dist/packages/bootcat-chromium-2.2.0.zip`: separate Chrome package; do not upload it to AMO.
+- `dist/packages/bootcat-firefox-2.3.0.zip`: Firefox extension to upload to AMO.
+- `dist/packages/bootcat-source-2.3.0.zip`: source archive to supply to reviewers.
+- `dist/packages/bootcat-chromium-2.3.0.zip`: separate Chrome package; do not upload it to AMO.
 
 Version numbers follow package.json. Do not upload the GitHub repository ZIP as the extension.
 Build from a clean committed checkout. The source package has an explicit allowlist,
@@ -53,7 +53,7 @@ PDF.js compatibility preparation is documented in [PDFJS-STORE-BUILD.md](PDFJS-S
    the repository and release tag. An AMO source upload is for reviewers and does not by itself
    make source available to users. Put that public source link in the listing.
 9. Review the final listing, disclosures and permissions before submitting for review.
-10. Confirm that 2.2.0 has not already been used for this listing. Do not submit the same
+10. Confirm that 2.3.0 has not already been used for this listing. Do not submit the same
     version number again, create another listing, or change the existing add-on ID.
     Review any older-version availability decisions separately after acceptance; this guide
     does not automatically disable existing versions or declare store approval.
@@ -93,8 +93,8 @@ A minimal test:
 3. Expand Seeds & Tuples, enter five seeds (e.g. renewable energy, solar, wind, storage,
    electricity), generate a few tuples and create search queries. Select DuckDuckGo.
 4. Open an individual query or use **Run all queries** after confirming the tab count and CAPTCHA warning. Wait for loading
-   badges, then **Add URLs and close search tabs**. URLs and Build Corpus expand, with navigation to URLs.
-5. Alternatively paste https://www.iana.org/help/example-domains into URLs. Download URLs.
+   badges, then **Collect results and close search tabs**. Corpus Builder opens after the completed collection.
+5. Alternatively paste https://www.iana.org/help/example-domains using **Edit URLs** in Corpus Builder and click **Build Corpus**.
    Review extracted text with Preview text, then **Export Corpus** in Project. The ZIP includes text files,
    original documents, Report.xlsx, url_list.txt, seeds.txt and tuples.txt.
 6. Visit an ordinary HTML page and use **Add this page to corpus** from the popup. Reopen the popup:
@@ -102,7 +102,7 @@ A minimal test:
 7. Test PDF/DOCX by downloading a publicly accessible file, or import a locally downloaded
    file for a failed row. Scanned PDFs without a text layer need attention; OCR is absent.
 8. Optionally select a project language and recheck texts; mismatches/uncertain detection
-   move to Documents with issues. Deleting a document asks for confirmation.
+   appear in the Needs attention filter. Delete an unwanted item, then use the Deleted filter to restore it.
 
 Broad HTTP/HTTPS host access is needed because users can supply arbitrary document URLs
 and collect/capture pages from arbitrary sites. activeTab and scripting read relevant page
@@ -112,11 +112,11 @@ No remote executable code is loaded. PDF.js, its worker, character maps and font
 PDF JavaScript and WebAssembly execution are disabled. Page scripts are not executed during
 HTML extraction. Imported files are processed locally without server upload.
 
-## Version 2.2 release materials
+## Version 2.3 release materials
 
-Use [RELEASE-NOTES-2.2.md](RELEASE-NOTES-2.2.md) for version notes and
-[RELEASE-CHECKLIST-2.2.md](RELEASE-CHECKLIST-2.2.md) for final-package and upgrade tests.
-Refresh Firefox screenshots of the Project section, Build Corpus/text review and popup.
+Use [RELEASE-NOTES-2.3.md](RELEASE-NOTES-2.3.md) for version notes and
+[RELEASE-CHECKLIST-2.3.md](RELEASE-CHECKLIST-2.3.md) for final-package and upgrade tests.
+Refresh Firefox screenshots of the Project section, Corpus Builder/item details and popup.
 
 Additional reviewer checks: edit text in Preview text and test Cancel/Save; change
 limits in Settings; optionally enable floating controls in the popup; save a complete
@@ -191,14 +191,14 @@ Mozilla approval. The CI job prints the full validator report.
 
 Portable project review: Save Project downloads a .bootcat ZIP containing all project records and source/text files. Open Project reads a user-selected local file, validates it, then atomically replaces the current project after confirmation. No archive content is executed or sent to a server. User preferences remain on the receiving browser.
 
-Search-status checks inspect only tracked project result tabs for verification-page evidence and usable results. They do not collect/save results, click challenges, reload pages or inspect unrelated tabs. Recovery in one tab prompts independent checks of blocked siblings for the same engine. Unreadable Google links provide sign-in-or-switch-engine guidance. Save Project feedback identifies a download request, not verified filesystem completion; Download again permits retry without changing the project.
+Search-status checks inspect only tracked project result tabs for verification-page evidence and usable results. They do not collect/save results, click challenges, reload pages or inspect unrelated tabs. Recovery in one tab prompts independent checks of blocked siblings for the same engine. Unreadable Google links provide sign-in-or-switch-engine guidance. Save Project shows the archive filename for five seconds. The browser manages the file download.
 
-## Additional 2.2 reviewer checks
+## Additional 2.3 reviewer checks
 
-- In Settings → This project, set minimum/maximum characters and select the web-page extractor. Save closes the dialog; the top-right ×, Cancel and Escape discard unsaved drafts. Technical processing limits remain separate. Use as defaults affects new projects only.
+- In Settings → This project, set minimum/maximum characters and select the web-page extractor. Save closes the dialog; the top-right close button, Cancel and Escape discard unsaved drafts. Technical processing limits remain separate. Use as defaults affects new projects only.
 - Check Native API with franc fallback, Native API only and franc only. New projects default to native with fallback; older projects retain franc. A strategy change affects future checks; explicitly recheck saved texts to replace assessments. Unverified native coverage and API failures use franc only in fallback mode; uncertain/mismatched native results are not replaced. There is no accuracy-improvement claim.
-- Export Corpus: Report.xlsx keeps Corpus metadata and adds Language detection, including excluded documents and one row per retained sample. Rechecking replaces the previous assessment; this is not a history of earlier experiments.
-- Resolve an issue by importing/dropping a downloaded file, manually entering text, or Include anyway. Check brief feedback, a hand tooltip, row reveal/highlight and original-file retention. A completed banner changes to green when the last issue is cleared. Go to export highlights a small area around the export button.
+- Export Corpus: Report.xlsx keeps Corpus metadata and adds Language detection, with diagnostics for retained export records and one row per retained sample. Rechecking replaces the previous assessment; this is not a history of earlier experiments.
+- Resolve an issue by importing/dropping a downloaded file, manually entering text, or confirming the corpus language. Check brief feedback, a hand tooltip, row reveal/highlight and original-file retention. A completed banner changes to green when the last issue is cleared. Go to export highlights a small area around the export button.
 - Manually mark an empty query as No results, then rerun it. Unreadable Google result links must retain sign-in/change-engine guidance rather than being treated as empty pages. DuckDuckGo appended result sets can be collected again; unknown candidates remain reviewable.
 
-No Bing adapter, pseudo-XML export, OCR, system-notification permission or remote language service is included in 2.2. These instructions prepare review material and do not submit or publish anything.
+No Bing adapter, pseudo-XML export, OCR, system-notification permission or remote language service is included in 2.3. These instructions prepare review material and do not submit or publish anything.

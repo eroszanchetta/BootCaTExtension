@@ -1,5 +1,7 @@
 # WP7 — Selectable language detection and experiment reports
 
+> Historical 2.2 development record. See the [current 2.3 user guide](USER-GUIDE.md#corpus-builder) for Corpus Builder, deletion, restoration and language confirmation.
+
 Authorized 28 November 2026. Accuracy evaluation is intentionally deferred to research/teaching experiments. Functional checks do not establish that one detector is more accurate. Botanical names are retained in the text; no scientific-domain whitelist, removal or special acceptance rule is introduced. No dependencies, browser permissions, minimum browser versions or app version change.
 
 ## Project selection and compatibility
