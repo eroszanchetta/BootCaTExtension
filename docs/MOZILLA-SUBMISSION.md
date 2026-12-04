@@ -1,6 +1,6 @@
 # Mozilla Add-ons submission — BootCaT 2.3.0
 
-Updated 28 November 2026 for the 2.2 update. This is a submission checklist, not a claim of approval.
+Updated 4 December 2026 for the 2.3 release candidate.
 
 ## Build the upload files
 

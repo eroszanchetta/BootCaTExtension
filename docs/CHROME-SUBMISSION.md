@@ -1,6 +1,6 @@
 # Chrome Web Store submission — BootCaT 2.3.0
 
-Updated 28 November 2026 for the 2.2 update. This guide prepares a submission; it does not publish one.
+Updated 4 December 2026 for the 2.3 release candidate.
 Build and submit the browser-specific package from the tested release commit.
 
 ## Update the existing listing
@@ -56,9 +56,9 @@ through a release/tag, an exact commit link, or the matching source ZIP.
 
 ## Retained PDF.js preparation
 
-Version 2.1 is already published in both stores. The Red Titanium notice was historical and applied to 2.0.1; do not describe 2.2 as still awaiting the 2.1 replacement submission.
+Version 2.2.0 was the previous public release in both stores. The Red Titanium notice applied to 2.0.1.
 
-The 2.2 build retains the reviewed removal of obsolete core-js IE/ActiveX/iframe and dynamic Function fallbacks from both legacy PDF.js bundles. No other dependency change is made. See [PDFJS-STORE-BUILD.md](PDFJS-STORE-BUILD.md) for exact changes, guards and provenance. Verify the exact upload ZIP:
+The 2.3 build retains the reviewed removal of obsolete core-js IE/ActiveX/iframe and dynamic Function fallbacks from both legacy PDF.js bundles. No other dependency change is made. See [PDFJS-STORE-BUILD.md](PDFJS-STORE-BUILD.md) for exact changes, guards and provenance. Verify the exact upload ZIP:
 
 ```sh
 node scripts/verify-release-package.mjs dist/packages/bootcat-chromium-2.3.0.zip

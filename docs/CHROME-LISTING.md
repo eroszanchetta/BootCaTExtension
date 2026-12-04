@@ -29,7 +29,7 @@ Features:
 - Choose native language detection, franc, or native with franc fallback; inspect per-sample diagnostics in Report.xlsx.
 - Add an individual page through the popup or optional floating controls; choose whether successful actions close the tab.
 - Extract text from HTML, PDF and DOCX; choose Readability or Defuddle for HTML.
-- Review, edit or exclude text, resolve length/language warnings, and identify manual interventions with the hand indicator.
+- Filter sources by URL or status in Corpus Builder, preview and edit texts, and delete or restore items.
 - Mark a query as having no results manually, with a distinct status and an explicit rerun action.
 - Optionally check document language; Google searches can follow the corpus language without an added regional preference.
 - Export original documents, extracted text files, an Excel metadata report, and your

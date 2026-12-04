@@ -18,7 +18,7 @@ BootCaT helps you create a text corpus from the web:
 - Choose native language detection, franc, or native with franc fallback; inspect per-sample diagnostics in Report.xlsx.
 - Use optional floating controls and persistent close-after-success switches.
 - Extract corpus text from HTML, PDF and DOCX locally, using Readability or Defuddle for HTML.
-- Review, edit or exclude text, resolve length/language warnings, and identify manual interventions with the hand indicator.
+- Filter sources by URL or status in Corpus Builder, preview and edit texts, and delete or restore items.
 - Mark a query as having no results manually, with a distinct status and an explicit rerun action.
 - Optionally check document language; Google searches can follow the corpus language without an added regional preference.
 - Export original files, extracted texts, an Excel report and your seeds, tuples and URL list.
