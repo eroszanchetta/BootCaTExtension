@@ -1,12 +1,12 @@
 # Corpus preparation and export formats (M5)
 
-Maintenance refactoring, 29 November 2026. Preserve the existing corpus ZIP, report and download behavior. No new export choice, pseudo-XML, portable-project schema, version bump or release artifact replacement.
+Architecture introduced in M5 and updated for the Corpus Builder model in 2.3.
 
 ## Ownership
 
 | Module | Responsibility |
 | --- | --- |
-| corpus-selection.js | Existing persisted successful/included document selection; no new assessment during export |
+| corpus-selection.js | Determine whether an item has usable extracted text |
 | corpus-report.js | Shared corpus rows, full language-audit rows and included/excluded URL-list preparation |
 | corpus-export/view.js | Metadata snapshot, projected paths, ordered documents, selected subset and lazy file access |
 | corpus-export/storage.js | Bind file readers to the source project identity; storage-specific adapter only |
@@ -24,17 +24,17 @@ project-filename.js contains the existing filename sanitizer, re-exported from p
 prepareCorpusExportView receives the saved metadata, project, collections, extension version, one export timestamp and reader functions. It snapshots metadata without reading source/text file bodies. It exposes:
 
 - entries with the existing projected filenames and record/provenance metadata;
-- documents in saved URL-list order, and includedDocuments with the persisted successful/included subset;
+- documents in saved URL-list order, and includedDocuments with the usable, active subset;
 - each document's originals, text, baseline and rawText as named assets with asynchronous read() methods;
 - prepared corpus/language report tables, included/excluded URL lists, draft data and search provenance.
 
 The reader adapter captures the original project id once. Exporters do not need IndexedDB keys, browser APIs or workspace DOM. Callers retain the existing exclusive project lock while preparing and consuming the view; metadata snapshots are not a replacement for protecting lazy body reads against edits. Native Blobs are reused, not converted into a corpus-sized JavaScript ArrayBuffer. Missing required files fail the export rather than silently disappearing.
 
-Selection deliberately uses persisted inclusion and extraction status. It does not rerun detectors/filters or reinterpret older records while exporting. Future formats can read only included text assets, or use shared metadata, without loading unrelated originals.
+Corpus export uses active items and their saved extraction status. It leaves assessments as saved. The excluded URL list still names deleted items and sources without usable text.
 
 ## Compatibility retained
 
-- Original files, including retained attempts, remain in pages; selected texts in corpus; successful baseline texts in raw-text; raw PDF text in raw-pdf. Excluded usable texts retain their originals/baselines; failed records remain in metadata/reports.
+- Original files, including retained attempts, remain in pages; selected texts in corpus; successful baseline texts in raw-text; raw PDF text in raw-pdf. Deleted items retain their originals and text in the project archive. Failed active records remain in metadata where applicable.
 - Existing flattening and collision suffixes are applied once. Storage keys and saved filenames are not rewritten, including nested legacy captured directory names.
 - ZIP entry order, filename/report ordering, UTF-8 text, trailing newlines, JSON fields/key order and Report.xlsx structure remain unchanged. Edited/raw/baseline texts retain their distinct roles.
 - One timestamp is used for the outer ZIP, workbook and metadata. The Blob-backed ZIP/ZIP64 writer and checksum behavior are unchanged.
@@ -50,7 +50,7 @@ Register a separately agreed exporter with a stable id, filename/MIME and a seri
 
 Only corpus-zip is registered and offered now. A second format will also need its agreed UI/copy and format-aware receipt/identity handling; the legacy ZIP fingerprint/receipt must remain compatible. The registry is an explicit packaged implementation list, not a runtime plugin mechanism. Pseudo-XML and sentence segmentation remain deferred.
 
-Portable .bootcat saving remains a separate complete-project workflow with all project records, texts, originals and queued captures. It is not implemented over the selected corpus view. portable-project.js, portable-ui.js, project transfer and prepareDownloadBlob are unchanged; existing cross-browser/large-file portable checks remain required.
+Portable .bootcat saving remains a separate complete-project workflow with all project records, texts, originals and queued captures. It is not implemented over the selected corpus view. Portable archives use format v2 and retain deleted items for restoration.
 
 ## Validation
 
@@ -62,7 +62,7 @@ Supplementary fixed-time comparisons of four complete ZIPs (mixed selection, all
 
 Use a saved test project and a development build from this PR.
 
-1. Export a mixed corpus with included, unchecked and issue documents, plus an edited/recovered text. Check ZIP contents, URL lists, originals/baselines and both Report.xlsx tabs.
-2. Export once, reopen/refocus the workspace and confirm duplicate export stays disabled. Change inclusion or edit text, then export again; confirm the new selection/text is used.
+1. Export a mixed corpus with active, deleted, and issue items, plus an edited/recovered text. Check ZIP contents, URL lists, originals/baselines and both Report.xlsx tabs.
+2. Export once, reopen/refocus the workspace and confirm duplicate export stays disabled. Delete or restore an item, or edit text, then export again; confirm the new selection/text is used.
 3. Save/open a .bootcat project, then export its corpus. Confirm project saving remains separate and its originals, choices and metadata survive.
 4. In the other browser, export a representative corpus (including a larger original if available) and confirm the download opens normally and the report/texts are readable. Check familiar readiness/download feedback and Go to export highlighting.

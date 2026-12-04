@@ -1,5 +1,7 @@
 # BootCaT 2.2
 
+> Historical 2.2 development record. See the [current 2.3 user guide](USER-GUIDE.md#corpus-builder) for Corpus Builder, deletion, restoration and language confirmation.
+
 Package version: **2.2.0**. Prepared 28 November 2026. Publication date is not assigned; this document does not claim store submission or approval. Version 2.1 is already published in both browser stores.
 
 ## What's new

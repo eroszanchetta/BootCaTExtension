@@ -18,7 +18,7 @@ Follow-ups included in the baseline: [#89](https://github.com/eroszanchetta/Boot
 
 ## Next release
 
-The next planned release is **2.21**, focused on user experience. Its agreed work packages and clarifications are recorded in [PLAN-2.21.md](PLAN-2.21.md). This replaces the earlier assumption that 2.3 would immediately follow maintenance. Bing, pseudo-XML export and sentence segmentation remain deferred feature work; they are not added to 2.21 by this closeout. The source package version remains 2.2.0 until release preparation is agreed.
+The UX release originally planned as 2.21 was renamed to 2.3. Its agreed work packages and clarifications are recorded in [PLAN-2.21.md](PLAN-2.21.md). This replaces the earlier assumption that 2.3 would immediately follow maintenance. Bing, pseudo-XML export and sentence segmentation remain deferred feature work; they are not added to 2.21 by this closeout. The source package version remains 2.2.0 until release preparation is agreed.
 
 The sections below retain the agreed maintenance scopes and acceptance criteria, with completion references updated.
 

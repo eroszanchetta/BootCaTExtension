@@ -7,11 +7,11 @@ legacy defaults and deliberate manual decisions.
 
 ## Criterion
 
-Add a descriptor to DOCUMENT_CRITERIA in document-assessment.js and its focused
+Add a descriptor to the criteria registry in document-assessment.js and its focused
 implementation under document-criteria/. Supply pending-warning detection, a
 brief description, acceptance handling/action and (for synchronous criteria) an
-assessment function. Preserve inclusionBaseline / resolveInclusion: clearing one
-criterion must not clear another or restore an explicit exclusion. Asynchronous
+assessment function. Keep each warning independent. Export eligibility comes from
+usable extracted text and the item’s deletion state. Asynchronous
 checks need an explicit recheck path; passive metadata refresh must not rerun them.
 Add validation/defaults/settings and report fields only as part of an agreed data
 contract. Exercise combined criteria, acceptance, edit invalidation, exclusions,

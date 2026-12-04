@@ -1,5 +1,7 @@
 # UI feedback and interaction ownership (M6)
 
+> Historical 2.2 development record. See the [current 2.3 user guide](USER-GUIDE.md#corpus-builder) for Corpus Builder, deletion, restoration and language confirmation.
+
 M6 consolidates effect lifetimes and operation presentation without changing the
 2.2 wording, colors, durations, saved project format or dialog decisions. The 2.21
 WP3 follow-up below refines recovery feedback timing and acknowledgement.
