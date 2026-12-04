@@ -43,4 +43,4 @@ The local handoff file and prepared 2.2 store packages were preserved through ma
 
 ## Next planning step
 
-The UX release originally planned as 2.21 shipped its implementation under the 2.3 release plan. The agreed work-package scope is recorded in [PLAN-2.21.md](PLAN-2.21.md). This closeout changes documentation only and leaves the package version at `2.2.0`; no version-number conversion or new feature implementation is made here. Previously deferred Bing, pseudo-XML and segmentation work remains in the backlog.
+The UX release originally planned as 2.21 was renamed to 2.3. The agreed work-package scope is recorded in [PLAN-2.21.md](PLAN-2.21.md). This closeout changes documentation only and leaves the package version at `2.2.0`; no version-number conversion or new feature implementation is made here. Previously deferred Bing, pseudo-XML and segmentation work remains in the backlog.

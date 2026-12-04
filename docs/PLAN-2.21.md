@@ -1,8 +1,6 @@
 # BootCaT 2.3 — user-experience plan (originally 2.21)
 
-Historical plan from 30 November 2026. On 4 December 2026, the release was renamed to 2.3 following the merged Corpus Builder refactor. The next planned release is 2.4. See [the final release notes](RELEASE-NOTES-2.3.md) and [release checklist](RELEASE-CHECKLIST-2.3.md). Maintenance M1–M7 is complete. The next release is **2.21**, focused on user experience. The scope was narrowed after WP4. WP5 is the final implementation package for 2.21.
-
-Current starting point: main commit [`df31097d303fbf41887dbe4f401a43a943246c5c`](https://github.com/eroszanchetta/BootCaTExtension/commit/df31097d303fbf41887dbe4f401a43a943246c5c), which merges the maintenance closeout. The fixed code baseline, successful checks and limitations are recorded in [MAINTENANCE-BASELINE.md](MAINTENANCE-BASELINE.md). The source currently declares version `2.2.0`. Use 2.21 as the agreed release name; set the package/manifest version during release preparation, without silently substituting 2.2.1 or 2.3.
+Historical plan from 30 November 2026. Maintenance M1–M7 was complete when this work began at merge commit `df31097`. The planned UX work was originally called 2.21. On 4 December 2026, following the Corpus Builder refactor, the release was renamed to **2.3**. The next planned release is **2.4**. See the [release notes](RELEASE-NOTES-2.3.md) and [release checklist](RELEASE-CHECKLIST-2.3.md) for the final scope and distribution requirements.
 
 ## Work-package overview
 
