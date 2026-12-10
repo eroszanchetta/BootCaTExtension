@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     # Keep this image version aligned with the exact Playwright dependency.
     container:
-      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
       options: --ipc=host
     timeout-minutes: 15
     steps:

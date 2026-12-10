@@ -138,7 +138,7 @@ The smoke test builds into a temporary folder/profile and routes all web request
 
 ## Portable-project browser checks
 
-`npm run test:portable` exchanges project files between native Chromium and Firefox in both directions. The full Chromium suite also exercises Save/Open, the file chooser, damaged imports, cancel/replacement, Save Project first and the inactive startup chooser. CI uses the official Playwright v1.62.1 Noble image; update its tag together with the exact Playwright dependency. Browser tests run as the image's `pwuser`, avoiding Firefox's root/home-ownership launch mismatch.
+`npm run test:portable` exchanges project files between native Chromium and Firefox in both directions. The full Chromium suite also exercises Save/Open, the file chooser, damaged imports, cancel/replacement, Save Project first and the inactive startup chooser. CI uses the official Playwright v1.65.1 Noble image; update its tag together with the exact Playwright dependency. Browser tests run as the image's `pwuser`, avoiding Firefox's root/home-ownership launch mismatch.
 
 Actual completed `.bootcat` downloads are exercised in both engines, including a 12 MiB persisted original after import.
 
