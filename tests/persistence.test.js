@@ -147,13 +147,10 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  with zipfile.ZipFile(io.BytesIO(z.read('Report.xlsx'))) as report:
   report_rows=E.fromstring(report.read('xl/worksheets/sheet1.xml')).findall('{*}sheetData/{*}row')
   filename=report_rows[1].find('{*}c/{*}is/{*}t').text
- print(json.dumps({'names':names,'record':json.loads(z.read('results.json'))['results'][0], 'doc':json.loads(z.read('extraction.json'))['documents'][0], 'lists':lists, 'reportFilename':filename}))
+ print(json.dumps({'names':names, 'lists':lists, 'reportFilename':filename}))
 `], { input: Buffer.from(await app.archive().arrayBuffer()), encoding: 'utf8' }));
   assert.ok(zipResult.names.includes('pages/0001-capture.test.html'));
   assert.ok(zipResult.names.includes('corpus/0001-capture.test.txt'));
-  assert.equal(zipResult.record.filename, 'pages/0001-capture.test.html');
-  assert.equal(zipResult.doc.textFilename, 'corpus/0001-capture.test.txt');
-  assert.equal(zipResult.record.source, 'browser-tab');
   assert.equal((await storage.loadWorkspace('legacy-export')).entries[0].doc.filename, filename);
   assert.equal(await (await storage.readOriginal('legacy-export', filename)).text(), 'ORIGINAL_CAPTURE');
   assert.deepEqual(zipResult.lists, { 'url_list.txt': url + '\n', 'url_list_excluded.txt': 'https://not-yet-downloaded.test/\n', 'seeds.txt': draft.seeds, 'tuples.txt': draft.tuples });
@@ -200,7 +197,7 @@ test('pending document locks disable the affected row without blocking unrelated
   await app.input('urls', 'https://race.test/'); await app.click('start');
   const remove = () => app.removeItem(app.itemRow());
   const deletion = remove();
-  assert.equal(app.itemRow().children[0].children[2].children[1].disabled, true, 'the affected row is reserved before lock acquisition');
+  assert.equal(app.itemRow().children[0].children[2].children.at(-1).disabled, true, 'the affected row is reserved before lock acquisition');
   assert.equal(app.get('urls').disabled, false, 'unrelated inputs remain available');
   assert.equal(app.get('start').disabled, true);
   await deletion;
@@ -269,20 +266,19 @@ import sys,io,json,zipfile,datetime,xml.etree.ElementTree as E
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  included=z.read('url_list.txt').decode('utf-8').splitlines()
  excluded=z.read('url_list_excluded.txt').decode('utf-8').splitlines()
- when=datetime.datetime.fromisoformat(json.loads(z.read('results.json'))['exportedAt'].replace('Z','+00:00')).astimezone()
+ when=datetime.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00')).astimezone()
  expected=(when.year,when.month,when.day,when.hour,when.minute,when.second//2*2)
  assert all(i.date_time==expected for i in z.infolist())
- draft=json.loads(z.read('project.json'))['draft']['urls']
  with zipfile.ZipFile(io.BytesIO(z.read('Report.xlsx'))) as r:
   assert all(i.date_time==expected for i in r.infolist())
   rows=E.fromstring(r.read('xl/worksheets/sheet1.xml')).findall('{*}sheetData/{*}row')[1:]
   report=[row.findall('{*}c')[1].find('{*}is/{*}t').text for row in rows]
   assert included==report
- print(json.dumps({'included':included,'excluded':excluded,'draft':draft}))
-`], { input: Buffer.from(await app.archive().arrayBuffer()), encoding: 'utf8' }));
+ print(json.dumps({'included':included,'excluded':excluded}))
+`, (await storage.loadWorkspace(id)).corpusExport.exportedAt], { input: Buffer.from(await app.archive().arrayBuffer()), encoding: 'utf8' }));
   assert.deepEqual(result.included, ['https://manual.test/', 'https://unchecked.test/', 'https://manual-excluded.test/', 'https://included.test/']);
   assert.deepEqual(result.excluded, ['https://failed.test/', 'https://pending.test/', 'https://bad-text.test/']);
-  assert.equal(result.draft, input);
+  assert.equal((await storage.loadWorkspace(id)).draft.urls, input);
   await storage.removeDocument(id, 'https://included.test/');
   await app.focus(); await app.click('export');
   execFileSync('python3', ['-c', `

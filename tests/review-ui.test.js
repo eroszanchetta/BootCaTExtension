@@ -47,10 +47,17 @@ test('Corpus Builder combines URL and status filters and opens pending, failed a
     await app.openItem(failed);
     assert.match(app.get('preview-meta').textContent, /HTTP 403/);
     assert.equal(app.get('item-import').hidden, false);
+    assert.equal(app.get('preview-open-source').hidden, false);
+    assert.equal(app.get('preview-open-source').href, failed);
+    assert.match(app.get('preview-meta').textContent, /Add this page to corpus/);
     recover = true;
     await app.click('item-retry');
     await waitFor(() => !app.state().downloading);
     assert.deepEqual(app.fetched, [...urls, failed]);
+    assert.equal(app.get('text-review-dialog').open, true);
+    assert.equal(app.get('preview-source').href, failed);
+    assert.equal(app.get('preview-text').value, 'Usable text');
+    assert.equal(app.get('preview-open-source').hidden, true);
     assert.deepEqual(app.itemRows().map(app.itemURL), [review]);
     await app.openItem(review);
     assert.equal(app.get('preview-text').value, 'Short');
@@ -75,5 +82,34 @@ test('Corpus Builder combines URL and status filters and opens pending, failed a
     assert.ok((await restored.get('url_list.txt').text()).split('\n').includes(review));
     assert.deepEqual((await restored.get('url_list_excluded.txt').text()).trim().split('\n'), [textless]);
     assert.equal((await store.loadWorkspace('review')).items.find(item => item.url === review).deleted, undefined);
+  } finally { delete globalThis.indexedDB; }
+});
+
+test('manual text recovers a failed download and can populate a pending item without a source file', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  try {
+    const failed = 'https://example.test/failed', pending = 'https://example.test/pending';
+    const id = 'manual-source', app = await workspace(id, { fetch: async () => { throw new Error('HTTP 403'); } });
+    await app.input('urls', failed);
+    await app.click('start');
+    await app.input('urls', [failed, pending].join('\n'));
+    for (const url of [failed, pending]) {
+      await app.openItem(url);
+      assert.equal(app.get('text-review-edit').getAttribute('aria-label'), 'Add text manually');
+      await app.click('text-review-edit');
+      await app.input('preview-text', 'Text supplied manually for ' + url);
+      await app.click('text-review-save');
+      assert.equal(app.get('preview-assessment-status').textContent, 'Ready');
+      assert.equal(app.get('text-review-dialog').open, true);
+    }
+    const storage = await import('../src/project-store.js');
+    const { makeProjectArchive, openProjectArchive } = await import('../src/portable-project.js');
+    const snapshot = await storage.snapshotStoredProject({ id, name: 'Manual text', language: 'none' });
+    const archive = await openProjectArchive(await makeProjectArchive(snapshot));
+    assert.deepEqual(archive.stores.documents.map(item => item.record.outcome), ['manual', 'manual']);
+    assert.equal(archive.stores.files.length, 0);
+    assert.deepEqual(archive.stores.documents.map(item => item.doc.extraction.textSource), ['manual', 'manual']);
+    assert.equal((await storage.readText(id, failed)).size > 0, true);
+    assert.equal(app.get('start').disabled, true, 'manual documents need no further downloads');
   } finally { delete globalThis.indexedDB; }
 });

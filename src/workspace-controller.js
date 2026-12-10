@@ -10,6 +10,10 @@ import { readImportedDocument } from './document-formats.js';
 import { parseURLs, urlListWarning } from './core.js';
 import { needsAttention } from './corpus-items.js';
 import { hasUsableText } from './corpus-selection.js';
+import { storedTokenCount } from './token-count.js';
+import { initTutorialUI } from './tutorial-ui.js';
+import { queryPlan } from './query-lifecycle.js';
+import { searchLanguageFilter } from './search-language.js';
 import { createDownloadController } from './download-controller.js';
 import { createRecoveryController } from './recovery-controller.js';
 
@@ -183,6 +187,44 @@ export function initWorkspace({
 
   ui.start.disabled = ui.export.disabled = true;
 
+  let tutorialSearchState,
+    tutorialReviewedText = false;
+  const tutorial = initTutorialUI({
+    root: document,
+    isReady: () => session.ready && !session.resetting,
+    openSection: openWorkspaceSection,
+    getProgress: () => {
+      const draft = session.state.draft;
+      const settled = !session.pendingWrites && !session.writeError;
+      const engine = ui.engine.value;
+      const filter = searchLanguageFilter(engine, projectUI.snapshot()?.language);
+      const queries = draft.preparedQueries || [];
+      const history = tutorialSearchState?.history || [];
+      const plan = queryPlan(queries, engine, { history }, filter);
+      const collected = queryPlan(
+        queries,
+        engine,
+        { history: history.filter((item) => item.status === 'collected') },
+        filter,
+      );
+      const urls = settled && session.items.some((item) => !item.deleted);
+      const collectionIdle =
+        tutorialSearchState?.ready !== false && !tutorialSearchState?.batch?.running;
+      return {
+        tuples: settled && !!draft.tuples?.trim(),
+        queries: settled && !!draft.preparedQueries?.length,
+        urls,
+        trial: urls && collectionIdle && collected.missing.length < collected.total,
+        batch: urls && collectionIdle && plan.total > 0 && !plan.missing.length,
+        review: tutorialReviewedText,
+        text:
+          !isBatchActive() &&
+          session.state.batch.state === 'idle' &&
+          session.entries.some(({ doc }) => hasUsableText(doc)),
+        exported: isCorpusExportSaved(),
+      };
+    },
+  });
   const projectUI = initProjectUI({
     onRename: () => {
       invalidateArchive();
@@ -262,6 +304,10 @@ export function initWorkspace({
     getFeedback: (url) => documentImportMessages.get(url)?.message,
     onClosed: (url) => {
       urlList?.focus(url);
+      if (hasUsableText(session.items.find((item) => item.url === url)?.doc)) {
+        tutorialReviewedText = true;
+        tutorial.refresh();
+      }
       if (session.capturesPending && !session.resetting && !session.running) {
         session.capturesPending = false;
         queueMicrotask(importSavedPages);
@@ -544,15 +590,20 @@ export function initWorkspace({
   }
   function updateCounts() {
     const documents = session.entries.filter((entry) => hasUsableText(entry.doc));
-    ui['corpus-status'].textContent = documents.length
-      ? `${documents.reduce((sum, entry) => sum + entry.doc.extraction.characters, 0).toLocaleString()} characters ready to export.`
-      : '';
+    const counts = documents.map(({ doc }) => storedTokenCount(doc.extraction));
+    const total = counts.reduce((sum, count) => sum + (count ?? 0), 0);
+    ui['corpus-status'].textContent = !counts.length
+      ? ''
+      : counts.includes(null)
+        ? 'Corpus token count unavailable.'
+        : `${total.toLocaleString()} ${total === 1 ? 'token' : 'tokens'} ready to export.`;
     urlList?.render(session.items);
     renderExportGuidance();
     if (!isBatchActive() && /^Finished\./.test(ui.status.textContent))
       ui.status.textContent = completionMessage(false);
   }
   function renderExportGuidance() {
+    tutorial.refresh();
     session.downloadFeedbackUI?.refresh?.();
     const banner = document.getElementById('export-guidance');
     const busy =
@@ -823,7 +874,7 @@ export function initWorkspace({
     )
       return;
     seenCaptureFeedback.add(outcome.captureId);
-    remember(entry, { keepPreview: true, feedback: false });
+    remember(entry, { feedback: false });
     documentImportMessage(entry.url, outcome.message, outcome.tone);
     session.recoveryFeedback?.show({ url: entry.url, tone: outcome.tone });
   }
@@ -1237,7 +1288,11 @@ export function initWorkspace({
       session.engineDefaultUI = initEngineDefaultUI({ getProjectId: () => session.projectId });
       session.projectTabsUI = initProjectTabsUI({
         getProjectId: () => session.projectId,
-        onState: (value) => session.seedsUI?.updateTabState(value),
+        onState: (value) => {
+          session.seedsUI?.updateTabState(value);
+          tutorialSearchState = value;
+          tutorial.refresh();
+        },
       });
       updateControls();
       await refreshActivity();

@@ -7,7 +7,8 @@ import { DEFAULT_EXCLUDED_SITES } from './search-filters.js';
 import { transaction, STORES } from './storage-db.js';
 import { parseURLs } from './core.js';
 import { orderedCorpusItems, cleanLegacyExtraction } from './corpus-items.js';
-const initialDraft = (defaults = {}) => ({ key: 'draft', urls: '', query: '', engine: defaults.engine ?? LEGACY_SEARCH_ENGINE, ...validateCorpusOptions({ ...defaults, languageDetector: defaults.languageDetector ?? INITIAL_LANGUAGE_DETECTOR }), optionsRevision: 0, seenCollections: [], seeds: '', tupleLength: '3', tupleCount: '10', tuples: '', preparedQueries: [], preparedQueryBases: null, preparedFilters: null, searchFileType: '', searchSite: '', excludedSites: (defaults.excludedSites ?? DEFAULT_EXCLUDED_SITES).join('\n') });
+import { countTokens, storedTokenCount } from './token-count.js';
+const initialDraft = (defaults = {}) => ({ key: 'draft', urls: '', query: '', engine: defaults.engine ?? LEGACY_SEARCH_ENGINE, ...validateCorpusOptions({ ...defaults, languageDetector: defaults.languageDetector ?? INITIAL_LANGUAGE_DETECTOR }), optionsRevision: 0, seenCollections: [], seeds: '', tupleLength: '3', tupleCount: '10', tuples: '', preparedQueries: [], preparedQueryBases: null, preparedFilters: null, queriesEdited: false, searchFileType: '', searchSite: '', excludedSites: (defaults.excludedSites ?? DEFAULT_EXCLUDED_SITES).join('\n') });
 const initialBatch = () => ({ key: 'batch', startedAt: null, state: 'idle', processed: 0, total: 0, nextFileIndex: 0, storedBytes: 0, lastStatus: 'Ready when you are.' });
 function saveOrderedEntry(tx, entry) {
   const meta = tx.objectStore('meta'), documents = tx.objectStore('documents');
@@ -94,7 +95,7 @@ function projectTransaction(projectId, names, mode, operation) {
     };
   });
 }
-export function loadWorkspace(projectId) {
+function readWorkspace(projectId) {
   return projectTransaction(projectId, ['documents'], 'readonly', (tx, done) => {
     const results = {};
     for (const key of ['draft', 'batch', 'searches', 'corpusExport', 'deleteRevision', 'documentOrder']) {
@@ -111,6 +112,37 @@ export function loadWorkspace(projectId) {
     done(results);
   });
 }
+export async function loadWorkspace(projectId) {
+  const saved = await readWorkspace(projectId);
+  const missing = saved.entries.filter(({ doc }) => doc?.extraction.status === 'ok' && storedTokenCount(doc.extraction) === null);
+  if (!missing.length) return saved;
+
+  const counts = [];
+  for (const { url } of missing) {
+    const { entry, blob } = await readTextSnapshot(projectId, url);
+    const doc = entry?.doc;
+    if (!blob || doc?.extraction.status !== 'ok' || entry.deleted || storedTokenCount(doc.extraction) !== null) continue;
+    counts.push({ url, filename: doc.filename, revision: doc.editRevision || 0, tokens: countTokens(await blob.text()) });
+  }
+  if (counts.length) {
+    await projectTransaction(projectId, ['documents'], 'readwrite', (tx, done) => {
+      const documents = tx.objectStore('documents');
+      for (const { url, filename, revision, tokens } of counts) {
+        const request = documents.get(url);
+        request.onsuccess = () => {
+          const entry = request.result, doc = entry?.doc;
+          // Another window may have edited, replaced, or removed the text.
+          if (!doc || entry.deleted || doc.filename !== filename || (doc.editRevision || 0) !== revision ||
+              doc.extraction.status !== 'ok' || storedTokenCount(doc.extraction) !== null) return;
+          doc.extraction.tokens = tokens;
+          documents.put(entry);
+        };
+      }
+      done();
+    });
+  }
+  return readWorkspace(projectId);
+}
 // Inspect only document metadata and pending capture keys, never original/text Blobs.
 // One transaction covers inbox-to-corpus handoff without a temporary false negative.
 export function hasStoredPage(projectId, url) {
@@ -125,7 +157,7 @@ export function hasStoredPage(projectId, url) {
       const cursor = documents.result;
       if (!cursor || found) { finish(); return; }
       const entry = cursor.value;
-      if (!entry.deleted && entry.doc && ['downloaded', 'captured'].includes(entry.record.outcome) && !entry.record.processingIncomplete && [entry.url, entry.record.finalURL, entry.doc.url].some(value => canonical(value) === target)) {
+      if (!entry.deleted && entry.doc && ['downloaded', 'captured', 'manual'].includes(entry.record.outcome) && !entry.record.processingIncomplete && [entry.url, entry.record.finalURL, entry.doc.url].some(value => canonical(value) === target)) {
         found = true; finish();
       } else cursor.continue();
     };
@@ -143,7 +175,7 @@ export function saveDraft(projectId, patch, { appendURLs } = {}) {
     const store = tx.objectStore('meta'), request = store.get('draft');
     request.onsuccess = () => {
       const next = { ...request.result };
-      for (const key of ['urls', 'query', 'engine', 'extractor', 'seenCollections', 'seeds', 'tupleLength', 'tupleCount', 'tuples', 'preparedQueries', 'preparedQueryBases', 'preparedFilters', 'searchFileType', 'searchSite', 'excludedSites']) if (Object.hasOwn(patch, key)) next[key] = patch[key];
+      for (const key of ['urls', 'query', 'engine', 'extractor', 'seenCollections', 'seeds', 'tupleLength', 'tupleCount', 'tuples', 'preparedQueries', 'preparedQueryBases', 'preparedFilters', 'queriesEdited', 'searchFileType', 'searchSite', 'excludedSites']) if (Object.hasOwn(patch, key)) next[key] = patch[key];
       if (appendURLs) {
         const existing = new Set(parseURLs(request.result.urls).urls);
         next.urls = [request.result.urls.trimEnd(), ...appendURLs.filter(url => !existing.has(url))]
@@ -202,6 +234,7 @@ export function allocateFileIndex(projectId) {
 // document is shown as saved until this transaction has completed successfully.
 export function saveDocument(projectId, record, document, original, { advance = false, addToURLList = false } = {}) {
   const { text, rawText, ...extraction } = document.extraction;
+  if (extraction.status === 'ok') extraction.tokens = countTokens(text || '');
   const doc = { ...document, extraction, editRevision: 0, ...(extraction.status === 'ok' ? { originalTextFilename: document.filename.replace(/^pages\//, 'raw-text/').replace(/\.[^.]+$/, '.txt') } : {}), ...(typeof rawText === 'string' ? { rawTextFilename: document.filename.replace(/^pages\//, 'raw-pdf/').replace(/\.[^.]+$/, '.txt') } : {}) };
   const blob = original instanceof Blob ? original : new Blob([original]);
   return projectTransaction(projectId, ['documents', 'files', 'texts'], 'readwrite', (tx, done, fail) => {
@@ -393,7 +426,33 @@ export function readOriginalText(projectId, url) {
     request.onsuccess = () => done(request.result?.originalBlob || request.result?.blob || null);
   });
 }
+export function saveManualText(projectId, url, expectedRecord, text, extraction) {
+  const tokens = countTokens(text);
+  return projectTransaction(projectId, ['documents', 'texts'], 'readwrite', (tx, done, fail) => {
+    const request = tx.objectStore('documents').get(url);
+    request.onsuccess = () => {
+      const entry = request.result;
+      if (!entry || entry.doc || entry.deleted || JSON.stringify(entry.record) !== JSON.stringify(expectedRecord)) {
+        fail(new Error('This item changed in another window. Copy your text before closing, then reopen the item.'));
+        return;
+      }
+      const name = `manual-${crypto.randomUUID()}.txt`;
+      const textFilename = `corpus/${name}`;
+      entry.doc = {
+        url, filename: textFilename, textFilename, originalTextFilename: `raw-text/${name}`,
+        extraction: { ...extraction, tokens }, editRevision: 1, editedAt: new Date().toISOString(), manualInterventions: ['manual-text']
+      };
+      entry.record = {
+        url, outcome: 'manual', ...(entry.record.outcome === 'pending' ? {} : { previousAttempt: entry.record })
+      };
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      tx.objectStore('texts').put({ url, blob, originalBlob: blob });
+      saveOrderedEntry(tx, entry); done(entry);
+    };
+  });
+}
 export function saveEditedText(projectId, url, expected, text, extraction) {
+  const tokens = countTokens(text);
   return projectTransaction(projectId, ['documents', 'texts'], 'readwrite', (tx, done, fail) => {
     const documents = tx.objectStore('documents'), request = documents.get(url);
     request.onsuccess = () => {
@@ -407,7 +466,7 @@ export function saveEditedText(projectId, url, expected, text, extraction) {
         // Legacy records acquire their baseline atomically on the first edit.
         texts.put({ ...original.result, originalBlob: original.result.originalBlob || original.result.blob, blob: new Blob([text], { type: 'text/plain;charset=utf-8' }) });
         entry.doc.manualInterventions = [...new Set([...manualActions(entry), entry.doc.extraction.status === 'ok' ? 'text-edit' : 'manual-text'])];
-        entry.doc.extraction = extraction;
+        entry.doc.extraction = { ...extraction, tokens };
         entry.doc.editRevision = (entry.doc.editRevision || 0) + 1;
         entry.doc.editedAt = new Date().toISOString();
         entry.doc.originalTextFilename ||= entry.doc.filename.replace(/^pages\//, 'raw-text/').replace(/\.[^.]+$/, '.txt');

@@ -24,36 +24,39 @@ export async function checkEditedText(extraction, text, language, settings = DEF
 export function initTextReview({ root = document, confirm, run, getProjectId, getLanguage, isRunning, onSaved, onSelect = () => {}, onClosed = () => {}, getSettings = async () => DEFAULT_SETTINGS, getDetectorStrategy = async () => 'franc', getFeedback = () => null, onImportError, onRetry, canRetry = () => true, onImport, onDelete }) {
   const el = id => root.getElementById(id), dialog = el('text-review-dialog'), text = el('preview-text');
   const edit = el('text-review-edit'), save = el('text-review-save'), close = el('text-review-close'), status = el('text-review-status');
-  const retry = el('item-retry'), importFile = el('item-import');
+  const retry = el('item-retry'), importFile = el('item-import'), openSource = el('preview-open-source');
+  const cancelEdit = el('text-review-cancel-edit'), editLabel = el('text-review-edit-label');
   const confirmLanguage = el('confirm-preview-language'), deleteItem = el('preview-delete');
   deleteItem.append(createTrashIcon(root));
   const assessment = el('preview-assessment-status'), meta = el('preview-meta');
   let current = null, baseText = '', editing = false, loading = false, saving = false, opened = false, generation = 0, confirming = false;
   const dirty = () => editing && text.value !== baseText;
   function controls() {
-    const editLabel = editing ? 'Cancel' : 'Edit';
-    edit.setAttribute('aria-label', editLabel);
-    edit.setAttribute('data-tooltip', editLabel);
-    edit.classList.toggle('danger', editing);
-    edit.classList.toggle('secondary', !editing);
     const item = current?.entry, available = !!item?.doc;
-    edit.hidden = save.hidden = !available || !!item?.deleted;
-    text.hidden = !available || (item.doc.extraction.status !== 'ok' && !editing);
-    dialog.setAttribute('data-has-text', String(available));
+    const label = !available ? 'Add text manually' : item.doc.extraction.status !== 'ok' ? 'Paste replacement text' : 'Edit text';
+    editLabel.textContent = label;
+    edit.setAttribute('aria-label', label);
+    edit.hidden = !item || !!item?.deleted || editing;
+    save.hidden = cancelEdit.hidden = !editing;
+    close.hidden = editing;
+    cancelEdit.disabled = saving;
+    text.hidden = !editing && item?.doc?.extraction.status !== 'ok';
+    dialog.setAttribute('data-has-text', String(available || editing));
     const failed = !item?.deleted && item?.record.outcome === 'error';
-    retry.hidden = !failed;
-    importFile.hidden = !failed || item.record.errorCode === 'DOWNLOAD_TOO_LARGE';
+    openSource.hidden = !item || !corpusStatuses[corpusItemStatus(item)].attention;
+    retry.hidden = !failed || editing;
+    importFile.hidden = retry.hidden || item.record.errorCode === 'DOWNLOAD_TOO_LARGE';
     retry.disabled = !failed || !canRetry();
     importFile.disabled = importFile.hidden || isRunning(item?.url);
     confirmLanguage.hidden = !!item?.deleted || item?.doc?.extraction.status !== 'ok' || !hasLanguageWarning(item?.doc?.extraction) || getLanguage() === 'none';
     confirmLanguage.disabled = editing || loading || saving || isRunning(item?.url);
-    deleteItem.hidden = !item || !onDelete;
+    deleteItem.hidden = !item || !onDelete || editing;
     const deleteLabel = item?.deleted ? 'Restore item' : 'Delete item';
     deleteItem.setAttribute('aria-label', deleteLabel);
     deleteItem.setAttribute('data-tooltip', deleteLabel);
     deleteItem.classList.toggle('restore-button', !!item?.deleted);
     deleteItem.disabled = editing || loading || saving || isRunning(item?.url);
-    edit.disabled = !!item?.deleted || !available || loading || saving || (!editing && isRunning(item.url));
+    edit.disabled = !item || !!item.deleted || loading || saving || isRunning(item.url);
     save.disabled = loading || saving || isRunning(current?.entry.url) || !dirty(); close.disabled = saving || confirming;
     text.readOnly = !editing || saving;
     dialog.setAttribute('aria-busy', String(loading || saving));
@@ -63,11 +66,12 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     const label = corpusStatuses[corpusItemStatus(item)].label;
     el('preview-title').textContent = extraction?.title || 'Corpus item';
     el('preview-source').href = item.url; el('preview-source').textContent = item.url;
+    openSource.href = item.url;
     assessment.textContent = doc ? label : '';
     meta.setAttribute('data-attention', String(!!corpusStatuses[corpusItemStatus(item)].attention));
     if (!doc) {
-      const guidance = item.record.outcome === 'error' && item.record.errorCode !== 'DOWNLOAD_TOO_LARGE'
-        ? 'Open the source and use “Add this page to corpus”, or choose Import downloaded file.' : '';
+      const guidance = !item.deleted && item.record.outcome === 'error' && item.record.errorCode !== 'DOWNLOAD_TOO_LARGE'
+        ? 'If the page opens in your browser, use “Add this page to corpus” to recover it.' : '';
       meta.textContent = [label, item.record.error, guidance].filter(Boolean).join('\n');
       return;
     }
@@ -113,16 +117,16 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
     finally { if (request === generation) { loading = false; controls(); } }
   }
   edit.addEventListener('click', () => {
-    if (edit.disabled) return;
-    if (editing) {
-      text.value = baseText;
-      editing = false;
-      status.textContent = 'Edit cancelled. Read only. Choose Edit to change the corpus text.';
-    } else {
-      editing = true;
-      status.textContent = 'Editing. Save to use the modified text in your corpus, or Cancel to discard this edit.';
-    }
-    controls(); if (editing) text.focus(); else edit.focus();
+    if (edit.disabled || edit.hidden) return;
+    editing = true;
+    status.textContent = 'Save to use this text in your corpus.';
+    controls(); text.focus();
+  });
+  cancelEdit.addEventListener('click', () => {
+    if (!editing || cancelEdit.disabled) return;
+    text.value = baseText; editing = false;
+    showFeedback(getFeedback(current.entry.url));
+    controls(); edit.focus();
   });
   text.addEventListener('input', () => {
     if (!editing || saving) return;
@@ -138,13 +142,15 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
       const ran = await run(async () => {
         try {
           const latest = await storage.readTextSnapshot(selected.id, selected.entry.url), doc = latest.entry?.doc;
-          if (!doc || doc.filename !== selected.entry.doc.filename || (doc.editRevision || 0) !== (selected.entry.doc.editRevision || 0)) throw new Error('This document changed in another window. Copy your edits before closing, then reopen the document.');
-          const recovered = doc.extraction.status !== 'ok';
-          const language = getLanguage(), extraction = await checkEditedText(doc.extraction, value, language, settings, await getDetectorStrategy());
+          if (!latest.entry || latest.entry.deleted || doc?.filename !== selected.entry.doc?.filename || (doc?.editRevision || 0) !== (selected.entry.doc?.editRevision || 0)) throw new Error('This document changed in another window. Copy your edits before closing, then reopen the document.');
+          const recovered = doc?.extraction.status !== 'ok';
+          const language = getLanguage(), extraction = await checkEditedText(doc?.extraction || { status: 'failed', warnings: [] }, value, language, settings, await getDetectorStrategy());
           if (request !== generation || selected.id !== getProjectId()) return;
           if (getLanguage() !== language) throw new Error('The project language changed. Please try Save again.');
           const { text: ignored, ...metadata } = extraction;
-          const entry = await storage.saveEditedText(selected.id, selected.entry.url, { filename: doc.filename, revision: doc.editRevision || 0 }, value, metadata);
+          const entry = doc
+            ? await storage.saveEditedText(selected.id, selected.entry.url, { filename: doc.filename, revision: doc.editRevision || 0 }, value, metadata)
+            : await storage.saveManualText(selected.id, selected.entry.url, selected.entry.record, value, metadata);
           if (request !== generation) return;
           current = { id: selected.id, entry }; baseText = value; editing = false; committed = true;
           onSaved(entry, { recovered }); onSelect(entry); metadataView(recovered);
@@ -153,14 +159,14 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
       if (request === generation && !committed && !failed && !ran) status.textContent = 'Could not save now. Another BootCaT window may be processing this project. Try Save again.';
     } catch (error) {
       if (request === generation) status.textContent = `Text not saved: ${error.message}`;
-    } finally { if (request === generation) { saving = false; controls(); } }
+    } finally { if (request === generation) { saving = false; controls(); if (committed) close.focus(); } }
   });
   function showFeedback(message) {
     if (editing || saving) return;
     const doc = current?.entry.doc;
     status.textContent = message || (!doc ? '' : current.entry.deleted ? 'Restore this item to edit its text.' : doc.extraction.status === 'ok'
-      ? 'Read only. Choose Edit to change the corpus text.'
-      : 'No usable text was extracted. Choose Edit to paste text from the original page or document.');
+      ? 'Read only.'
+      : 'No usable text was extracted. Paste text from the original page or document.');
   }
   async function refreshItem(url) {
     if (!current || current.entry.url !== url || editing) return;
@@ -217,7 +223,14 @@ export function initTextReview({ root = document, confirm, run, getProjectId, ge
   retry.addEventListener('click', async () => {
     if (retry.disabled || !current) return;
     const url = current.entry.url;
-    if (await requestClose()) await onRetry?.(url);
+    const request = generation;
+    status.textContent = 'Retrying download…';
+    await onRetry?.(url);
+    if (request !== generation) return;
+    await refreshItem(url);
+    if (request === generation && status.textContent === 'Retrying download…') {
+      status.textContent = current?.entry.doc ? 'Download recovered.' : 'Download retry finished. See the item status above.';
+    }
   });
   importFile.addEventListener('click', () => {
     if (!importFile.disabled && current) onImport?.(current.entry);

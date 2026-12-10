@@ -3,6 +3,7 @@ import { createExportLayout } from './export-layout.js';
 import { languageName } from './language-detection.js';
 import { languageReportRows } from './language-report.js';
 import { hasUsableText } from './corpus-selection.js';
+import { storedTokenCount } from './token-count.js';
 
 const fileOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'variant' });
 function detectedLanguage(check) {
@@ -14,7 +15,7 @@ function detectedLanguage(check) {
 function metadataRows(projectedEntries) {
   return projectedEntries.filter(entry => !entry.deleted && hasUsableText(entry.doc))
     .map(({ doc, url }) => ({ filename: doc.textFilename.replace(/^corpus\//, ''), url,
-      characters: Number.isSafeInteger(doc.extraction.characters) && doc.extraction.characters >= 0 ? doc.extraction.characters : null,
+      tokens: storedTokenCount(doc.extraction),
       language: detectedLanguage(doc.extraction.languageCheck) }))
     .sort((a, b) => fileOrder.compare(a.filename, b.filename));
 }

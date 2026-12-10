@@ -370,3 +370,38 @@ test('accepting a partial collection keeps its tab open and completes only its o
   assert.equal(app.tabs.has(first.tabId), true); assert.equal(state.count, 1);
   assert.equal(state.history.find(item => item.query === 'partial').status, 'collected');
 });
+
+test('concurrent row opens reuse one tab and focus it', async () => {
+  const app = fixture();
+  const open = active => app.manager.open({ projectId: 'project', engine: 'google', query: 'same query', active, reuseExisting: true });
+  const [first, second] = await Promise.all([open(false), open(true)]);
+  assert.equal(first.tabId, second.tabId);
+  assert.equal(second.opened, false);
+  assert.equal(app.tabs.get(first.tabId).active, true);
+  assert.equal(app.tabs.size, 1);
+});
+
+test('row collection requires results, ignores other loading tabs and keeps a failed save open', async () => {
+  const app = fixture({
+    probe: async (id, _, tabs) => {
+      const pageURL = tabs.get(id).url;
+      return { pageURL, results: pageURL.endsWith('empty') ? [] : ['https://example.com/'] };
+    },
+    collect: async (_, { record }) => {
+      if (record.query === 'failure') throw new Error('Storage quota error');
+      return { unresolved: 0 };
+    }
+  });
+  const ready = await app.open('ready'), empty = await app.open('empty');
+  const loading = await app.open('loading'), failure = await app.open('failure');
+  app.tabs.get(loading.tabId).status = 'loading';
+  await assert.rejects(app.manager.start('project', { tabId: empty.tabId }), /No loaded/);
+  await app.manager.start('project', { tabId: ready.tabId });
+  await app.finish();
+  assert.deepEqual(app.removed, [ready.tabId]);
+  await app.manager.start('project', { tabId: failure.tabId });
+  const state = await app.finish();
+  assert.deepEqual(app.collected, [ready.tabId, failure.tabId]);
+  assert.ok(app.tabs.has(failure.tabId));
+  assert.equal(state.batch.leftOpen, 1);
+});

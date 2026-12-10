@@ -13,6 +13,16 @@ import { parseSeeds, parseQueries, generateTuples, combinationCount } from './tu
 export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draft = {}, onChange = () => {}, getProjectId = () => null, onOpeningChange = () => {}, getLanguage = () => 'none' } = {}) {
   const el = id => document.getElementById(id), PAGE_SIZE = 100;
   const queryStatus = el('query-status');
+  const editor = el('query-editor'), editorInput = el('query-editor-input');
+  const tooltip = (element, label) => element.setAttribute('data-tooltip', label);
+  function iconButton(label, file) {
+    const button = document.createElement('button'), icon = document.createElement('img');
+    button.type = 'button'; button.className = 'secondary corpus-icon-control query-tab-action';
+    button.setAttribute('aria-label', label); tooltip(button, label);
+    icon.src = `icons/${file}`; icon.alt = ''; icon.width = icon.height = 18;
+    button.append(icon);
+    return button;
+  }
   let planMessage = '';
   // Add future advanced controls here: validation names, project draft keys,
   // restoration, busy state, and change handling share the same registry.
@@ -26,7 +36,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     for (const { id, name } of filterControls) el(id).setAttribute?.('aria-invalid', String(error?.field === name));
   };
   let prepared = [], bases = null, preparedFilters = null, savingDefaults = false, page = 0, generating = false, opening = false, stopped = false, destroyed = false, controller;
-  let pendingOpens = 0, confirming = false;
+  let pendingOpens = 0, confirming = false, queriesEdited = false;
   const notifyOpening = () => { if (!destroyed) onOpeningChange(opening || pendingOpens > 0); };
   let tabStateReady = false;
   let tabState = { tabs: [], history: [] }, queryRows = [], filterTimer, filterPending = false, filtersValid = true;
@@ -37,13 +47,18 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
   for (const format of [{ id: '', label: 'No restriction' }, ...SEARCH_FILE_TYPES]) {
     const option = document.createElement('option'); option.value = format.id; option.textContent = format.label; el('search-filetype').append(option);
   }
+  const queryFiltersUnavailable = () => !queriesEdited && (filterPending || !filtersValid);
   function discardQueries(message, patch = {}) {
+    if (queriesEdited) {
+      onChange(patch);
+      return;
+    }
     prepared = []; bases = null; preparedFilters = null; page = 0;
     onChange({ ...patch, preparedQueries: [], preparedQueryBases: null, preparedFilters: null });
     queryStatus.textContent = message;
   }
   function rebuildQueries() {
-    if (bases && preparedFilters) prepared = bases.map(query => buildSearchQuery(engineID(), query, preparedFilters));
+    if (!queriesEdited && bases && preparedFilters) prepared = bases.map(query => buildSearchQuery(engineID(), query, preparedFilters));
   }
   function controls() {
     el('engine').dataset.engine = engineID();
@@ -55,7 +70,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     el('generate-tuples').disabled = busy() || !Number.isInteger(tupleLength) || tupleLength < 1 || tupleLength > 10 || parseSeeds(el('seeds').value).length < Math.max(minimumSeeds, tupleLength);
     el('prepare-queries').disabled = busy() || !el('tuples').value.trim();
     const plan = queryPlan(prepared, engineID(), tabState, languageFilter()), button = el('open-all-queries');
-    button.disabled = busy() || tabState.batch?.running || pendingOpens > 0 || !tabStateReady || filterPending || !filtersValid || !plan.missing.length;
+    button.disabled = busy() || tabState.batch?.running || pendingOpens > 0 || !tabStateReady || queryFiltersUnavailable() || !plan.missing.length;
     el('open-all-queries-label').textContent = opening ? 'Opening queries…' : prepared.length && !tabStateReady ? 'Checking query tabs…' : prepared.length && !plan.missing.length ? 'No queries to open' : plan.started ? `Run missing queries (${plan.missing.length.toLocaleString()})` : 'Run all queries';
     const previousMessage = planMessage;
     planMessage = prepared.length && tabStateReady && !plan.missing.length
@@ -65,6 +80,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     }
     el('stop-tuples').hidden = !generating; el('stop-query-tabs').hidden = !opening;
     el('engine').disabled = opening;
+    el('edit-queries').disabled = busy();
     el('tuple-length').disabled = busy() || !parseSeeds(el('seeds').value).length;
   }
   function seedCount({ clamp = false } = {}) {
@@ -94,15 +110,19 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
       const loading = tabs.filter(tab => tab.status === 'loading').length;
       const attention = tabs.filter(tab => tab.status === 'attention');
       const status = loading ? 'loading' : attention.length ? 'attention' : tabs.length ? (tabs.every(tab => tab.status === 'collected') ? 'collected' : 'loaded') : previous?.status || 'unopened';
-      const labels = { unopened: '○ Not opened', loading: '◌ Loading…', loaded: '● Loaded', attention: '⚠ Needs attention', collected: '✓ Collected', 'no-results': '— No results', closed: '○ Closed without collecting' };
-      row.badge.textContent = labels[status] + (tabs.length > 1 ? ` (${tabs.length} tabs; ${loading} loading)` : '');
+      const icons = { unopened: '○', loading: '◌', loaded: '●', attention: '⚠', collected: '✓', 'no-results': '—', closed: '⊘' };
+      const labels = { unopened: 'Not opened', loading: 'Loading…', loaded: 'Loaded', attention: 'Needs attention', collected: 'Collected', 'no-results': 'No results', closed: 'Closed without collecting' };
+      const reason = attention[0]?.reason || tabs.find(tab => tab.status === status)?.reason || previous?.reason;
+      const description = [labels[status], reason].filter(Boolean).join(' · ');
+      row.badge.textContent = icons[status];
       row.badge.dataset.status = status;
-      row.badge.title = attention[0]?.reason || tabs.find(tab => tab.status === status)?.reason || previous?.reason || (status === 'loaded' ? 'Loading finished; results will be checked when collected.' : '');
-      row.tabId = (attention[0] || tabs[0])?.tabId;
-      row.inspect.hidden = !tabs.length;
-      row.mark.hidden = !attention.some(tab => tab.canMarkNoResults);
-      row.pageURL = attention[0]?.pageURL || tabs[0]?.pageURL;
-      row.rerun.hidden = status !== 'no-results';
+      row.badge.setAttribute('aria-label', description); tooltip(row.badge, description);
+      const emptyTab = attention.find(tab => tab.canMarkNoResults);
+      row.mark.hidden = !emptyTab;
+      row.markTab = emptyTab;
+      row.collectTab = tabs.find(tab => tab.collectable);
+      row.collect.disabled = !tabStateReady || !row.collectTab || !!value.batch?.running || !!row.collecting;
+      tooltip(row.collectTip, row.collect.disabled && !row.collectTab ? 'No results available to collect' : 'Collect results and close');
     }
     controls();
   }
@@ -113,84 +133,94 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     if (!reply?.ok || !Array.isArray(reply.tabs) || !Array.isArray(reply.history)) throw new Error(reply?.error || 'Could not check query tabs. Reopen the workspace to try again.');
     updateTabState(reply);
   }
-  function updateLinks() {
-    for (const row of queryRows) {
-      const disabled = filterPending || !filtersValid;
-      row.link.setAttribute?.('aria-disabled', String(disabled));
-      if (disabled) row.link.removeAttribute?.('href');
-      else row.link.href = searchURL(row.engine, row.query, row.languageFilter);
-    }
-  }
   function applyFilters({ persist = true } = {}) {
     clearTimeout(filterTimer); filterPending = false;
     try {
       const filters = readFilters();
       filtersValid = true; markFilterError();
-      if (bases) {
+      if (!queriesEdited && bases) {
         // A draft may have been saved during the typing pause, before its links.
         const needsSave = persist || JSON.stringify(preparedFilters) !== JSON.stringify(filters);
         preparedFilters = filters; rebuildQueries();
         if (needsSave) onChange({ preparedQueries: prepared, preparedQueryBases: bases, preparedFilters });
       }
-      el('search-filter-status').textContent = prepared.length && bases ? 'Search queries updated.' : '';
+      el('search-filter-status').textContent = queriesEdited
+        ? 'Search filters apply when you create queries from tuples.'
+        : prepared.length && bases ? 'Search queries updated.' : '';
       render();
     } catch (error) {
       filtersValid = false; markFilterError(error);
-      el('search-filter-status').textContent = error.message; updateLinks(); controls();
+      el('search-filter-status').textContent = error.message; controls();
     }
   }
   function render() {
     el('queries-counter').textContent = `${prepared.length.toLocaleString()} ${prepared.length === 1 ? 'query' : 'queries'}`;
     const pages = Math.max(1, Math.ceil(prepared.length / PAGE_SIZE)); page = Math.min(page, pages - 1);
     const body = el('prepared-queries'), scroll = body.scrollTop; body.replaceChildren(); queryRows = []; body.start = page * PAGE_SIZE + 1;
-    for (const query of prepared.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)) {
-      const item = document.createElement('li'), link = document.createElement('a');
+    const start = page * PAGE_SIZE;
+    for (const [index, query] of prepared.slice(start, start + PAGE_SIZE).entries()) {
+      const item = document.createElement('li'), line = document.createElement('div');
+      const number = document.createElement('span'), badge = document.createElement('span');
+      const queryTip = document.createElement('span'), link = document.createElement('a');
+      line.className = 'query-row';
+      number.className = 'query-number corpus-icon-control'; number.textContent = String(start + index + 1);
+      tooltip(number, `Query ${number.textContent}`);
+      badge.className = 'query-tab-status corpus-icon-control'; badge.tabIndex = 0; badge.setAttribute('role', 'img');
+      queryTip.className = 'query-text corpus-icon-control'; tooltip(queryTip, query);
       link.href = searchURL(engineID(), query, languageFilter()); link.textContent = query; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      queryTip.append(link);
+      const engine = engineID(), filter = languageFilter();
       const open = async event => {
         if (event.type === 'auxclick' && event.button !== 1) return;
         if (event.type === 'click' && event.button > 0) return;
         event.preventDefault();
-        if (destroyed || busy() || filterPending || !filtersValid) return;
+        if (destroyed) return;
         pendingOpens++; notifyOpening(); controls();
         try {
-          await openProjectSearch({ projectId: getProjectId(), engine: engineID(), query, languageFilter: languageFilter(), active: !(event.button === 1 || event.ctrlKey || event.metaKey) });
+          await openProjectSearch({ projectId: getProjectId(), engine, query, languageFilter: filter, reuseExisting: true, active: !(event.button === 1 || event.ctrlKey || event.metaKey) });
           if (!destroyed) { await refreshQueryState(); queryStatus.textContent = ''; }
         } catch (error) { if (!destroyed) queryStatus.textContent = error.message; }
         finally { pendingOpens--; notifyOpening(); if (!destroyed) controls(); }
       };
       link.addEventListener('click', open); link.addEventListener('auxclick', open);
-      const badge = document.createElement('span'), inspect = document.createElement('button');
-      badge.className = 'query-tab-status'; inspect.className = 'secondary query-tab-action'; inspect.type = 'button';
-      inspect.title = 'Open search tab'; inspect.setAttribute('aria-label', 'Open search tab');
-      const icon = document.createElement('img');
-      icon.src = 'icons/open_source.svg'; icon.alt = ''; icon.width = icon.height = 18;
-      inspect.append(icon);
-      const mark = document.createElement('button'), rerun = document.createElement('button');
-      mark.type = rerun.type = 'button'; mark.className = rerun.className = 'secondary query-tab-action';
-      mark.textContent = 'Mark as no results'; rerun.textContent = 'Rerun query';
-      rerun.addEventListener('click', open);
-      const row = { mark, rerun, query, engine: engineID(), languageFilter: languageFilter(), badge, inspect, link }; queryRows.push(row);
-      inspect.addEventListener('click', async () => {
-        if (!row.tabId || destroyed) return;
+      const inspect = iconButton('Open search tab', 'open_source.svg');
+      inspect.addEventListener('click', open);
+      const collect = iconButton('Collect results and close', 'collect_search_results.svg');
+      const collectTip = document.createElement('span');
+      collectTip.className = 'query-collect-tip corpus-icon-control';
+      collect.removeAttribute('data-tooltip'); collectTip.append(collect);
+      const mark = document.createElement('button');
+      mark.type = 'button'; mark.className = 'secondary query-tab-action query-mark-no-results';
+      mark.textContent = 'Mark as no results';
+      const row = { mark, query, engine, languageFilter: filter, badge, collect, collectTip };
+      queryRows.push(row);
+      collect.addEventListener('click', async () => {
+        if (destroyed || collect.disabled) return;
+        row.collecting = collect.disabled = true;
         try {
-          const reply = await getExtensionAPI().runtime.sendMessage({ type: 'focus-project-search-tab', projectId: getProjectId(), tabId: row.tabId });
-          if (!reply?.ok) throw new Error(reply?.error || 'Could not show this tab.');
+          const reply = await getExtensionAPI().runtime.sendMessage({ type: 'collect-project-search-tabs', projectId: getProjectId(), tabId: row.collectTab.tabId });
+          if (!reply?.ok) throw new Error(reply?.error || 'Could not collect this search tab.');
+          if (!destroyed) updateTabState(reply);
+          await refreshQueryState();
         } catch (error) { if (!destroyed) queryStatus.textContent = error.message; }
+        finally { row.collecting = false; if (!destroyed) updateTabState(tabState, { authoritative: false }); }
       });
       mark.addEventListener('click', async () => {
-        if (destroyed || !row.tabId || mark.disabled) return;
+        if (destroyed || !row.markTab || mark.disabled) return;
         mark.disabled = true;
         try {
-          const reply = await getExtensionAPI().runtime.sendMessage({type:'mark-search-no-results',projectId:getProjectId(),tabId:row.tabId,pageURL:row.pageURL});
+          const { tabId, pageURL } = row.markTab;
+          const reply = await getExtensionAPI().runtime.sendMessage({ type: 'mark-search-no-results', projectId: getProjectId(), tabId, pageURL });
           if (!reply?.ok) throw new Error(reply?.error || 'Could not mark this query.');
           await refreshQueryState();
-        } catch(error) { if (!destroyed) queryStatus.textContent = error.message; }
+        } catch (error) { if (!destroyed) queryStatus.textContent = error.message; }
         finally { mark.disabled = false; }
       });
-      item.append(badge, mark, inspect, link, rerun); body.append(item);
+      line.append(number, badge, queryTip, inspect, collectTip);
+      item.append(line, mark); body.append(item);
     }
-    body.scrollTop = scroll; updateTabState(tabState, { authoritative: false }); updateLinks();
-    el('query-summary').textContent = prepared.length ? `${prepared.length.toLocaleString()} queries for ${engineName()}. Click a query to open its search in a new tab.` : 'No search queries prepared yet.';
+    body.scrollTop = scroll; updateTabState(tabState, { authoritative: false });
+    el('query-summary').textContent = prepared.length ? `${prepared.length.toLocaleString()} queries for ${engineName()}. Click a query to open or focus its search tab.` : 'No search queries prepared yet.';
     el('query-pagination').hidden = pages <= 1;
     el('query-page').textContent = `Queries ${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, prepared.length)} of ${prepared.length.toLocaleString()}`;
     el('previous-queries').disabled = page === 0; el('next-queries').disabled = page >= pages - 1;
@@ -204,6 +234,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     prepared = Array.isArray(saved.preparedQueries) ? saved.preparedQueries : [];
     bases = Array.isArray(saved.preparedQueryBases) ? saved.preparedQueryBases : null;
     preparedFilters = saved.preparedFilters || null;
+    queriesEdited = saved.queriesEdited === true;
     clearTimeout(filterTimer); filterPending = false; filtersValid = true;
     seedCount(); applyFilters({ persist: false });
   }
@@ -240,23 +271,59 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     } finally { generating = false; controller = null; if (!destroyed) controls(); }
   });
   el('stop-tuples').addEventListener('click', () => controller?.abort());
-  el('prepare-queries').addEventListener('click', () => {
-    if (busy() || destroyed) return;
+  el('prepare-queries').addEventListener('click', async () => {
+    if (busy() || destroyed || !el('tuples').value.trim()) return;
+    if (queriesEdited) {
+      const projectId = getProjectId();
+      confirming = true; controls();
+      try {
+        readFilters();
+        const approved = await confirmAction({
+          title: 'Re-create search queries?',
+          message: 'Search queries will be re-created from the current tuples and filters. Your manual edits will be lost.',
+          confirmLabel: 'Re-create queries',
+          destructive: true
+        });
+        if (!approved || destroyed || getProjectId() !== projectId) return;
+      } catch (error) {
+        if (!destroyed) { applyFilters(); queryStatus.textContent = error.message; }
+        return;
+      } finally { confirming = false; if (!destroyed) controls(); }
+    }
     clearTimeout(filterTimer); filterPending = false;
     try {
       const filters = readFilters();
+      queriesEdited = false;
       bases = parseQueries(el('tuples').value); preparedFilters = filters; page = 0; rebuildQueries();
       const patch = {};
       for (const { id, key, name, format = value => value } of filterControls) {
         el(id).value = format(filters[name]); patch[key] = el(id).value;
       }
-      onChange({ preparedQueries: prepared, preparedQueryBases: bases, preparedFilters, ...patch });
+      onChange({ preparedQueries: prepared, preparedQueryBases: bases, preparedFilters, queriesEdited, ...patch });
       filtersValid = true; markFilterError(); el('search-filter-status').textContent = '';
     } catch (error) { applyFilters(); queryStatus.textContent = error.message; return; }
     queryStatus.textContent = prepared.length ? '' : 'Enter at least one tuple or query, one per line.';
     render();
     if (prepared.length) openWorkspaceSection('search-section', { scroll: true });
   });
+  el('edit-queries').addEventListener('click', () => {
+    if (destroyed || el('edit-queries').disabled) return;
+    editorInput.value = prepared.join('\n');
+    editor.showModal();
+  });
+  el('query-editor-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (destroyed) return;
+    const edited = parseQueries(editorInput.value);
+    editor.close();
+    if (edited.length === prepared.length && edited.every((query, index) => query === prepared[index])) return;
+    prepared = edited; bases = preparedFilters = null; queriesEdited = true; page = 0;
+    onChange({ preparedQueries: prepared, preparedQueryBases: bases, preparedFilters, queriesEdited });
+    queryStatus.textContent = 'Queries saved.';
+    if (filtersValid && !filterPending) el('search-filter-status').textContent = 'Search filters apply when you create queries from tuples.';
+    render();
+  });
+  el('cancel-query-edit').addEventListener('click', () => editor.close());
   el('engine').addEventListener('change', () => { applyFilters(); onChange({ preparedQueries: prepared }); });
   for (const { id, key, event } of filterControls) {
     el(id).addEventListener(event, () => {
@@ -264,8 +331,8 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
       clearTimeout(filterTimer);
       if (event === 'change') applyFilters();
       else {
-        filterPending = true; el('search-filter-status').textContent = 'Updating search queries…';
-        updateLinks(); controls();
+        filterPending = true; el('search-filter-status').textContent = queriesEdited ? 'Checking search filters…' : 'Updating search queries…';
+        controls();
         filterTimer = setTimeout(() => { if (!destroyed) applyFilters(); }, 400);
       }
     });
@@ -285,7 +352,7 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
   el('next-queries').addEventListener('click', () => { if ((page + 1) * PAGE_SIZE < prepared.length) { page++; render(); } });
   el('stop-query-tabs').addEventListener('click', () => { stopped = true; });
   el('open-all-queries').addEventListener('click', async () => {
-    if (busy() || tabState.batch?.running || pendingOpens || destroyed || !tabStateReady || filterPending || !filtersValid || !queryPlan(prepared, engineID(), tabState, languageFilter()).missing.length) return;
+    if (busy() || tabState.batch?.running || pendingOpens || destroyed || !tabStateReady || queryFiltersUnavailable() || !queryPlan(prepared, engineID(), tabState, languageFilter()).missing.length) return;
     const projectAtConfirmation = getProjectId(), engine = engineID(), filter = languageFilter();
     confirming = true; controls();
     let opened = 0, skipped = 0, queries = [], startedOpening = false;
@@ -323,5 +390,5 @@ export function initSeedsUI({ minimumSeeds = DEFAULT_SETTINGS.minimumSeeds, draf
     }
   });
   restore(draft);
-  return { restore, updateTabState, refreshLanguage: render, setMinimumSeeds(value) { minimumSeeds = value; seedCount(); }, isBusy: () => busy() || pendingOpens > 0 || savingDefaults || filterPending, destroy() { destroyed = true; clearTimeout(filterTimer); stopped = true; controller?.abort(); } };
+  return { restore, updateTabState, refreshLanguage: render, setMinimumSeeds(value) { minimumSeeds = value; seedCount(); }, isBusy: () => busy() || pendingOpens > 0 || savingDefaults || filterPending, destroy() { destroyed = true; if (editor.open) editor.close(); clearTimeout(filterTimer); stopped = true; controller?.abort(); } };
 }

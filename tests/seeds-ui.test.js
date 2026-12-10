@@ -14,6 +14,8 @@ import * as storage from '../src/project-store.js';
 const source = (await readFile(new URL('../src/seeds-ui.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
 class Element {
   constructor() { this.value = ''; this.textContent = ''; this.handlers = {}; this.children = []; this.disabled = false; this.dataset = {}; this.attributes = {}; this.scrollTop = 0; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   setAttribute(key, value) { this.attributes[key] = value; }
   removeAttribute(key) { delete this.attributes[key]; if (key === 'href') delete this.href; }
   addEventListener(type, fn) { this.handlers[type] = fn; }
@@ -32,9 +34,11 @@ function fixture(options = {}) {
     confirmAction: async ({ message }) => { confirmations.push(message); return options.confirm ? options.confirm(message) : confirmed; },
     getExtensionAPI: () => ({ runtime: { sendMessage: async message => message.type === 'get-project-search-tabs' ? (options.stateReply ? options.stateReply(stateReply()) : stateReply()) : options.saveDefaults ? options.saveDefaults(message) : { ok: true } }, tabs: { create: async value => { if (options.open) await options.open(value, opened.length); opened.push(value); } } }),
     getProjectId: () => 'project',
-    openProjectSearch: async ({ projectId, engine, query, active, onlyMissing, languageFilter }) => {
+    openProjectSearch: async ({ projectId, engine, query, active, onlyMissing, languageFilter, reuseExisting }) => {
       assert.equal(projectId, 'project');
       if (onlyMissing && !queryPlan([query], engine, tabState, languageFilter).missing.length) return { opened: false, ...stateReply() };
+      const existing = reuseExisting && tabState.tabs.find(tab => queryKey(tab.engine, tab.query, tab.languageFilter) === queryKey(engine, query, languageFilter));
+      if (existing) { options.onFocus?.(existing.tabId, active); return { opened: false, tabId: existing.tabId }; }
       const value = { url: searchURL(engine, query, languageFilter), active };
       if (options.open) await options.open(value, opened.length); opened.push(value);
       tabState.tabs.push({ tabId: opened.length, engine, query, ...(languageFilter ? { languageFilter } : {}), status: 'loading' });
@@ -57,10 +61,10 @@ test('generate, edit and prepare tuples without opening tabs; engine changes upd
   assert.ok(app.get('tuples').value.includes('"solar power"'));
   app.input('tuples', '"custom phrase" energy\nstorage capacity\nstorage capacity'); await app.click('prepare-queries');
   assert.equal(app.get('queries-counter').textContent, '2 queries'); assert.equal(app.get('prepared-queries').children.length, 2); assert.equal(app.opened.length, 0);
-  const link = app.get('prepared-queries').children[0].children[3];
+  const link = app.get('prepared-queries').children[0].children[0].children[2].children[0];
   assert.equal(new URL(link.href).searchParams.get('q'), '"custom phrase" energy'); assert.equal(link.target, '_blank');
   app.get('engine').value = 'duckduckgo'; app.get('engine').handlers.change();
-  assert.equal(new URL(app.get('prepared-queries').children[0].children[3].href).hostname, 'duckduckgo.com');
+  assert.equal(new URL(app.get('prepared-queries').children[0].children[0].children[2].children[0].href).hostname, 'duckduckgo.com');
   app.input('tuples', 'changed query'); assert.equal(app.get('prepared-queries').children.length, 0);
   assert.equal(app.get('open-all-queries').disabled, true);
 });
@@ -74,7 +78,7 @@ test('batch opening confirms the engine and tab count and opens only the approve
 
 test('normal, Ctrl/Cmd and middle clicks open registered project searches with the appropriate focus', async () => {
   const app = fixture({ draft: { preparedQueries: ['my query'] } });
-  const link = app.get('prepared-queries').children[0].children[3];
+  const link = app.get('prepared-queries').children[0].children[0].children[2].children[0];
   for (const event of [
     { type: 'click', button: 0 }, { type: 'click', button: 0, ctrlKey: true },
     { type: 'click', button: 0, metaKey: true }, { type: 'auxclick', button: 1 }
@@ -82,16 +86,16 @@ test('normal, Ctrl/Cmd and middle clicks open registered project searches with t
     let prevented = false; await link.handlers[event.type]({ ...event, preventDefault() { prevented = true; } });
     assert.equal(prevented, true);
   }
-  assert.deepEqual(app.opened.map(value => value.active), [true, false, false, false]);
+  assert.deepEqual(app.opened.map(value => value.active), [true]);
   await link.handlers.auxclick({ type: 'auxclick', button: 2, preventDefault() { assert.fail('leave the browser context menu available'); } });
-  assert.equal(app.opened.length, 4);
+  assert.equal(app.opened.length, 1);
 });
 
 test('stopping tuple generation keeps the previously edited tuples and prepared queries', async () => {
   const app = fixture({ draft: { seeds: 'a\nb\nc\nd\ne', tuples: 'my edited query', preparedQueries: ['my edited query'] } });
   const generation = app.click('generate-tuples'); app.click('stop-tuples'); await generation;
   assert.equal(app.get('tuples').value, 'my edited query');
-  assert.equal(app.get('prepared-queries').children[0].children[3].textContent, 'my edited query');
+  assert.equal(app.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, 'my edited query');
   assert.match(app.get('tuple-status').textContent, /Generation stopped/); assert.equal(app.ui.isBusy(), false);
 });
 test('batch opening can stop or report partial failures while individual query links remain', async () => {
@@ -110,7 +114,7 @@ test('query pagination retains all links, and destroyed projects stop pending ba
   const queries = Array.from({ length: 205 }, (_, i) => `query${i}`), app = fixture({ draft: { preparedQueries: queries } });
   assert.equal(app.get('prepared-queries').children.length, 100); app.click('next-queries'); app.click('next-queries');
   assert.equal(app.get('prepared-queries').children.length, 5); assert.equal(app.get('prepared-queries').start, 201);
-  assert.equal(app.get('prepared-queries').children[4].children[3].textContent, 'query204');
+  assert.equal(app.get('prepared-queries').children[4].children[0].children[2].children[0].textContent, 'query204');
   let release; const gate = new Promise(resolve => { release = resolve; });
   const pending = fixture({ draft: { preparedQueries: ['one', 'two'] }, open: async () => gate });
   const opening = pending.click('open-all-queries'); await new Promise(resolve => setImmediate(resolve)); pending.ui.destroy(); release(); await opening;
@@ -147,7 +151,7 @@ test('generation needs five distinct seeds while manual tuples work with none an
   const app = fixture();
   assert.equal(app.get('generate-tuples').disabled, true); assert.equal(app.get('tuples').disabled, false);
   app.input('tuples', 'manual query'); await app.click('prepare-queries');
-  assert.equal(app.get('prepared-queries').children[0].children[3].textContent, 'manual query');
+  assert.equal(app.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, 'manual query');
   app.input('seeds', 'a\nb\nc\nd\na'); assert.equal(app.get('generate-tuples').disabled, true);
   app.input('seeds', 'a\nb\nc\nd\ne'); assert.equal(app.get('generate-tuples').disabled, false);
   const generation = app.click('generate-tuples'); assert.equal(app.get('tuples').disabled, false);
@@ -162,21 +166,21 @@ test('search restrictions compile once, appear in links and batch tabs, persist,
   app.input('tuples', 'solar energy'); app.input('excluded-sites', 'https://www.youtube.com/watch?v=1\nfacebook.com\nfacebook.com');
   app.get('search-filetype').value = 'pdf'; app.get('search-filetype').handlers.change(); await app.click('prepare-queries');
   const query = 'solar energy filetype:pdf -site:youtube.com -site:facebook.com';
-  assert.equal(app.get('prepared-queries').children[0].children[3].textContent, query);
+  assert.equal(app.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, query);
   assert.equal(app.get('tuples').value, 'solar energy'); assert.equal(app.draft.preparedQueries[0], query);
   app.get('engine').value = 'ecosia'; app.get('engine').handlers.change();
-  assert.equal(new URL(app.get('prepared-queries').children[0].children[3].href).searchParams.get('q'), query);
+  assert.equal(new URL(app.get('prepared-queries').children[0].children[0].children[2].children[0].href).searchParams.get('q'), query);
   await app.click('open-all-queries'); assert.equal(new URL(app.opened[0].url).searchParams.get('q'), query);
   await app.click('save-site-defaults'); assert.deepEqual(JSON.parse(JSON.stringify(savedDefault.patch)), { excludedSites: ['youtube.com', 'facebook.com'] });
-  const restored = fixture({ draft: app.draft }); assert.equal(restored.get('prepared-queries').children[0].children[3].textContent, query);
+  const restored = fixture({ draft: app.draft }); assert.equal(restored.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, query);
   restored.get('search-filetype').value = 'docx'; restored.get('search-filetype').handlers.change();
   assert.equal(restored.get('prepared-queries').children.length, 1); assert.equal(restored.get('open-all-queries').disabled, false);
-  await restored.click('prepare-queries'); assert.equal(restored.get('prepared-queries').children[0].children[3].textContent, query.replace('filetype:pdf', 'filetype:docx'));
+  await restored.click('prepare-queries'); assert.equal(restored.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, query.replace('filetype:pdf', 'filetype:docx'));
   restored.input('excluded-sites', 'example.com -site:other.com'); await restored.click('prepare-queries');
   assert.equal(restored.get('prepared-queries').children.length, 1); assert.equal(restored.get('open-all-queries').disabled, true); assert.match(restored.get('search-filter-status').textContent, /Invalid excluded website/);
 });
 
-test('filter edits regenerate in place after typing, preserve page and scroll, and prevent stale or invalid searches', async () => {
+test('filter edits regenerate in place after typing, preserve page and scroll, and pause batch runs while filters are pending', async () => {
   const queries = Array.from({ length: 205 }, (_, i) => `query${i}`);
   const app = fixture({ draft: { tuples: queries.join('\n') } });
   await app.click('prepare-queries'); app.click('next-queries');
@@ -184,13 +188,13 @@ test('filter edits regenerate in place after typing, preserve page and scroll, a
   app.get('search-filetype').value = 'pdf'; app.get('search-filetype').handlers.change();
   assert.equal(app.get('prepared-queries').start, 101);
   assert.equal(app.get('prepared-queries').scrollTop, 127);
-  assert.equal(app.get('prepared-queries').children[0].children[3].textContent, 'query100 filetype:pdf');
+  assert.equal(app.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, 'query100 filetype:pdf');
   app.input('excluded-sites', 'example.org');
   assert.equal(app.get('open-all-queries').disabled, true);
-  assert.equal(app.get('prepared-queries').children[0].children[3].href, undefined);
+  assert.equal(new URL(app.get('prepared-queries').children[0].children[0].children[2].children[0].href).searchParams.get('q'), 'query100 filetype:pdf');
   await app.click('open-all-queries'); assert.equal(app.opened.length, 0);
   await new Promise(resolve => setTimeout(resolve, 450));
-  assert.equal(app.get('prepared-queries').children[0].children[3].textContent, 'query100 filetype:pdf -site:example.org');
+  assert.equal(app.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, 'query100 filetype:pdf -site:example.org');
   assert.equal(app.get('prepared-queries').scrollTop, 127); assert.equal(app.get('prepared-queries').start, 101);
   assert.equal(app.draft.preparedQueryBases[100], 'query100'); assert.equal(app.opened.length, 0);
   app.input('excluded-sites', 'example.org -site:other.org');
@@ -198,29 +202,73 @@ test('filter edits regenerate in place after typing, preserve page and scroll, a
   assert.equal(app.get('open-all-queries').disabled, true); assert.equal(app.get('excluded-sites').attributes['aria-invalid'], 'true');
   app.input('excluded-sites', ''); await new Promise(resolve => setTimeout(resolve, 450));
   assert.equal(app.get('open-all-queries').disabled, false);
-  assert.equal(app.get('prepared-queries').children[0].children[3].textContent, 'query100 filetype:pdf');
+  assert.equal(app.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, 'query100 filetype:pdf');
   app.ui.destroy();
 });
 
-test('query badges track active tabs and closed outcomes without rebuilding links or moving scroll', async () => {
-  let focused;
-  const app = fixture({ draft: { preparedQueries: ['first', 'second'] }, saveDefaults: async message => { focused = message; return { ok: true }; } });
-  const row = app.get('prepared-queries').children[0], badge = row.children[0], inspect = row.children[2], link = row.children[3];
+test('query rows show ordered controls, update tooltips and collect only the ready tab', async () => {
+  const focuses = [], messages = [];
+  const app = fixture({ draft: { preparedQueries: ['first', 'second'] }, onFocus: (...args) => focuses.push(args),
+    saveDefaults: async message => { messages.push(message); return { ok: false, error: 'Could not save' }; } });
+  const list = app.get('prepared-queries'), row = list.children[0].children[0];
+  const [number, badge, query, inspect, collectTip] = row.children;
+  const [link] = query.children, [collect] = collectTip.children;
+  assert.equal(number.textContent, '1');
+  assert.equal(badge.attributes['data-tooltip'], 'Not opened');
+  assert.equal(query.attributes['data-tooltip'], 'first');
   assert.equal(inspect.attributes['aria-label'], 'Open search tab');
-  assert.match(badge.textContent, /Not opened/); assert.equal(inspect.hidden, true);
-  app.get('prepared-queries').scrollTop = 70;
-  app.ui.updateTabState({ tabs: [{ engine: 'google', query: 'first', tabId: 22, status: 'loading' }], history: [] });
-  assert.match(badge.textContent, /Loading/); assert.equal(inspect.hidden, false);
-  app.ui.updateTabState({ tabs: [{ engine: 'google', query: 'first', tabId: 22, status: 'attention', reason: 'CAPTCHA required' }], history: [] });
-  assert.match(badge.textContent, /Needs attention/); assert.match(badge.title, /CAPTCHA/);
-  await inspect.handlers.click(); assert.equal(focused.type, 'focus-project-search-tab'); assert.equal(focused.tabId, 22);
-  app.ui.updateTabState({ tabs: [{ engine: 'google', query: 'first', tabId: 22, status: 'collected', reason: 'Results saved. This tab remains open.' }], history: [] });
-  assert.match(badge.textContent, /Collected/); assert.equal(inspect.hidden, false);
-  assert.match(badge.title, /remains open/);
-  app.ui.updateTabState({ tabs: [], history: [{ engine: 'google', query: 'first', status: 'closed' }, { engine: 'google', query: 'second', status: 'collected' }] });
-  assert.match(badge.textContent, /Closed without collecting/); assert.equal(inspect.hidden, true);
-  assert.match(app.get('prepared-queries').children[1].children[0].textContent, /Collected/);
-  assert.equal(app.get('prepared-queries').children[0].children[3], link); assert.equal(app.get('prepared-queries').scrollTop, 70);
+  assert.equal(inspect.disabled, false);
+  assert.equal(collect.disabled, true);
+  list.scrollTop = 70;
+  app.setState({ tabs: [{ engine: 'google', query: 'first', tabId: 22, status: 'loading' }], history: [] });
+  assert.match(badge.attributes['data-tooltip'], /Loading/);
+  assert.equal(collect.disabled, true);
+  await inspect.handlers.click({ type: 'click', button: 0, preventDefault() {} });
+  await link.handlers.click({ type: 'click', button: 0, preventDefault() {} });
+  assert.deepEqual(focuses, [[22, true], [22, true]]);
+  app.setState({ tabs: [{ engine: 'google', query: 'first', tabId: 22, status: 'loaded', collectable: true }], history: [] });
+  assert.equal(collect.disabled, false);
+  await collect.handlers.click();
+  assert.equal(messages[0].type, 'collect-project-search-tabs');
+  assert.equal(messages[0].tabId, 22);
+  assert.equal(app.get('query-status').textContent, 'Could not save');
+  assert.equal(list.children[0].children[0], row);
+  assert.equal(list.scrollTop, 70);
+});
+
+test('editing full queries allows removing filters and protects saved edits until confirmed recreation', async () => {
+  const app = fixture({ draft: {
+    tuples: 'source tuple', searchFileType: 'pdf', searchSite: 'example.com', preparedQueryBases: ['old query', 'other']
+  } });
+  app.click('edit-queries');
+  assert.equal(app.get('query-editor-input').value, 'old query filetype:pdf site:example.com\nother filetype:pdf site:example.com');
+  app.get('query-editor-form').handlers.submit({ preventDefault() {} });
+  assert.equal(app.draft.queriesEdited, undefined, 'saving without changes does not mark the list as edited');
+  app.click('edit-queries');
+  app.get('query-editor-input').value = 'old query\nother site:elsewhere.example';
+  app.get('query-editor-form').handlers.submit({ preventDefault() {} });
+  assert.equal(app.draft.queriesEdited, true);
+  assert.deepEqual([...app.draft.preparedQueries], ['old query', 'other site:elsewhere.example']);
+  assert.equal(app.get('query-editor').open, false);
+
+  const reopened = fixture({ draft: app.draft });
+  reopened.input('tuples', 'new tuple');
+  reopened.get('search-filetype').value = 'docx';
+  reopened.get('search-filetype').handlers.change();
+  reopened.click('edit-queries');
+  assert.equal(reopened.get('query-editor-input').value, 'old query\nother site:elsewhere.example');
+  reopened.click('cancel-query-edit');
+
+  reopened.setConfirmed(false);
+  await reopened.click('prepare-queries');
+  assert.match(reopened.confirmations[0], /manual edits will be lost/);
+  assert.deepEqual([...reopened.draft.preparedQueries], ['old query', 'other site:elsewhere.example']);
+  reopened.setConfirmed(true);
+  await reopened.click('prepare-queries');
+  assert.equal(reopened.draft.queriesEdited, false);
+  assert.deepEqual([...reopened.draft.preparedQueries], ['new tuple filetype:docx site:example.com']);
+  await reopened.click('prepare-queries');
+  assert.equal(reopened.confirmations.length, 2);
 });
 
 test('batch opening holds collection readiness until opening finishes or stops', async () => {
@@ -237,17 +285,17 @@ test('site edits update queries, validate the correct field, restore saved input
   await app.click('prepare-queries');
   app.input('search-site', 'https://www.UNIBO.it/research');
   assert.equal(app.get('open-all-queries').disabled, true);
-  assert.equal(app.get('prepared-queries').children[0].children[3].href, undefined);
+  assert.equal(new URL(app.get('prepared-queries').children[0].children[0].children[2].children[0].href).searchParams.get('q'), 'energy storage filetype:pdf -site:facebook.com');
   await new Promise(resolve => setTimeout(resolve, 450));
   const query = 'energy storage filetype:pdf site:unibo.it -site:facebook.com';
-  assert.equal(app.get('prepared-queries').children[0].children[3].textContent, query);
+  assert.equal(app.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, query);
   assert.equal(app.get('tuples').value, 'energy storage'); assert.equal(app.get('excluded-sites').value, 'facebook.com');
   assert.equal(app.draft.searchSite, 'https://www.UNIBO.it/research'); assert.equal(app.opened.length, 0);
   const restored = fixture({ draft: app.draft });
   assert.equal(restored.get('search-site').value, 'https://www.UNIBO.it/research');
-  assert.equal(restored.get('prepared-queries').children[0].children[3].textContent, query);
+  assert.equal(restored.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, query);
   restored.get('engine').value = 'ecosia'; restored.get('engine').handlers.change();
-  assert.equal(new URL(restored.get('prepared-queries').children[0].children[3].href).searchParams.get('q'), query);
+  assert.equal(new URL(restored.get('prepared-queries').children[0].children[0].children[2].children[0].href).searchParams.get('q'), query);
   await restored.click('open-all-queries'); assert.equal(new URL(restored.opened[0].url).searchParams.get('q'), query);
   restored.input('search-site', 'facebook.com'); await new Promise(resolve => setTimeout(resolve, 450));
   assert.equal(restored.get('search-site').attributes['aria-invalid'], 'true');
@@ -259,7 +307,7 @@ test('site edits update queries, validate the correct field, restore saved input
   assert.match(restored.get('search-filter-status').textContent, /Invalid search website/);
   restored.input('search-site', ''); await new Promise(resolve => setTimeout(resolve, 450));
   assert.equal(restored.get('open-all-queries').disabled, false);
-  assert.equal(restored.get('prepared-queries').children[0].children[3].textContent, query.replace(' site:unibo.it', ''));
+  assert.equal(restored.get('prepared-queries').children[0].children[0].children[2].children[0].textContent, query.replace(' site:unibo.it', ''));
   app.ui.destroy(); restored.ui.destroy();
 });
 
@@ -337,7 +385,7 @@ test('failed tab-state checks never open a batch and a later authoritative refre
 test('project language updates Google links and completion badges while leaving visible tuples unchanged', async () => {
   let language = 'ita';
   const app = fixture({ getLanguage: () => language, draft: { tuples: 'energy', preparedQueries: ['energy'] }, tabState: { tabs: [], history: [{ engine: 'google', query: 'energy', languageFilter: 'lang_it', status: 'collected' }] } });
-  const url = () => new URL(app.get('prepared-queries').children[0].children[3].href);
+  const url = () => new URL(app.get('prepared-queries').children[0].children[0].children[2].children[0].href);
   assert.equal(url().searchParams.get('lr'), 'lang_it'); assert.equal(app.get('open-all-queries').disabled, true);
   language = 'fra'; app.ui.refreshLanguage();
   assert.equal(url().searchParams.get('lr'), 'lang_fr'); assert.equal(app.get('open-all-queries').disabled, false);
@@ -354,9 +402,9 @@ test('successful tuple generation reveals Tuples, while no-results queries offer
   await app.get('generate-tuples').handlers.click(); assert.deepEqual(scrolls,['tuples-label']);
   app.get('tuples').value='empty query'; app.get('prepare-queries').handlers.click();
   app.ui.updateTabState({tabs:[],history:[{engine:'google',query:'empty query',status:'no-results'}]});
-  const row=app.get('prepared-queries').children[0];
-  assert.equal(row.children[0].dataset.status,'no-results'); assert.equal(row.children[4].hidden,false);
+  const row=app.get('prepared-queries').children[0].children[0];
+  assert.equal(row.children[1].dataset.status,'no-results'); assert.equal(row.children[3].disabled,false);
   assert.equal(app.get('open-all-queries').disabled,true);
-  await row.children[4].handlers.click({type:'click',button:0,preventDefault(){}});
+  await row.children[3].handlers.click({type:'click',button:0,preventDefault(){}});
   assert.equal(app.opened.length,1);
 });

@@ -4,6 +4,7 @@ import { normalizeQuery, queryKey, queryPlan } from './query-lifecycle.js';
 import { adapterForURL, searchURL, extractResults, isProviderGate } from './engines.js';
 export const SEARCH_TABS_KEY = 'projectSearchTabs';
 export const SLOW_TAB_MS = 30_000;
+const collectable = tab => tab.hasResults === true && tab.status !== 'loading' && !tab.unloaded && !tab.challenge && !tab.canMarkNoResults;
 const empty = () => ({ tabs: [], history: [], batch: null });
 function remember(data, record, status, reason = '') {
   const previous = (data.history || []).find(item => item.projectId === record.projectId && queryKey(item.engine, item.query, item.languageFilter) === queryKey(record.engine, record.query, record.languageFilter));
@@ -76,7 +77,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
     }
     if (changed) { data.history = [...history.values()]; await write(data); }
   }
-  async function open({ projectId, engine, query, active, onlyMissing = false, languageFilter }) {
+  async function open({ projectId, engine, query, active, onlyMissing = false, languageFilter, reuseExisting = false }) {
     if (typeof query !== 'string' || !query.trim()) throw new Error('Enter a search query first.');
     return serialize(async () => {
       const project = await assertProject(projectId);
@@ -88,6 +89,17 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
         await reconcile(data, projectId); await restoreCollected(data, projectId);
         const state = status(data, projectId);
         if (!queryPlan([query], engine, state, effectiveFilter).missing.length) return { opened: false, ...state };
+      }
+      if (reuseExisting) {
+        const key = queryKey(engine, query, effectiveFilter);
+        const existing = data.tabs.filter(record => record.projectId === projectId && !record.noResults && !record.acceptedPartial && queryKey(record.engine, record.query, record.languageFilter) === key);
+        for (const record of existing) {
+          const tab = await ext.tabs.get(record.tabId).catch(() => null);
+          const currentURL = tab?.pendingUrl || tab?.url;
+          if (!tab || (currentURL && !matchesProjectSearch(record, currentURL) && !isProviderGate(engine, currentURL))) continue;
+          if (active !== false) await activate(record.tabId);
+          return { tabId: record.tabId, opened: false };
+        }
       }
       const tab = await ext.tabs.create({ url, active: active !== false });
       if (!Number.isInteger(tab?.id)) throw new Error('The browser did not return a search tab ID.');
@@ -113,7 +125,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
     const batch = data.batch?.projectId === projectId ? data.batch : null;
     const tabs = data.tabs.filter(record => record.projectId === projectId && !record.acceptedPartial && !record.noResults).map(record => ({
       tabId: record.tabId, engine: record.engine, query: record.query, ...(record.languageFilter ? { languageFilter: record.languageFilter } : {}), status: record.status || 'loading', pageURL: record.currentURL || record.createdURL, canMarkNoResults: !!record.canMarkNoResults, reason: record.reason || '', ...(record.challenge ? { challenge: true } : {}), unloaded: !!record.unloaded,
-      slow: record.status === 'loading' && Date.now() - record.loadingSince >= SLOW_TAB_MS
+      collectable: collectable(record), slow: record.status === 'loading' && Date.now() - record.loadingSince >= SLOW_TAB_MS
     }));
     return { revision: data.revision || 0, count: tabs.length, loaded: tabs.filter(tab => tab.status !== 'loading' && !tab.unloaded && !tab.challenge).length, blocked: tabs.filter(tab => tab.challenge).length,
       loading: tabs.filter(tab => tab.status === 'loading').length, tabs,
@@ -144,6 +156,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
       ]);
       const result = reply?.[0]?.result;
       if (!result || !result.pageURL || canonical(result.pageURL) !== canonical(url) || epoch !== (navigation.get(record.tabId) || 0)) return false;
+      record.hasResults = !!result.results?.length;
       if (result.challenge) {
         record.challenge = 'verification'; record.status = 'attention'; record.reason = challengeMessage(record.engine); recovered = false;
       } else if (record.challenge && result.results?.length) {
@@ -165,6 +178,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
         remember(data, record, 'closed', 'Tab moved to another page or query; no longer tracked.');
         data.tabs = data.tabs.filter(item => item !== record); continue;
       }
+      if (url !== record.currentURL || tab.status === 'loading' || tab.discarded) delete record.hasResults;
       updateLoading(record, tab);
       if (await inspectRecord(record, tab)) recovered.add(record.engine);
     }
@@ -211,7 +225,7 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
         data.tabs = data.tabs.filter(item => item !== record);
       } else {
         if (change.url || change.status === 'loading') {
-          delete record.acceptedPartial; delete record.canMarkNoResults;
+          delete record.acceptedPartial; delete record.canMarkNoResults; delete record.hasResults;
           record.revision++; record.status = 'loading'; record.loadingSince = Date.now(); record.reason = '';
         }
         updateLoading(record, { ...tab, ...(change.status ? { status: change.status } : {}), ...(change.discarded !== undefined ? { discarded: change.discarded } : {}) });
@@ -297,15 +311,15 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
       finally { if (activeBatch === run) activeBatch = null; }
     }
   }
-  async function start(projectId, { loadedOnly = false } = {}) {
+  async function start(projectId, { loadedOnly = false, tabId } = {}) {
     const prepared = await serialize(async () => {
       await assertProject(projectId);
       if (activeBatch) throw new Error('Project search-tab collection is already running.');
       const data = await read(); await reconcile(data, projectId);
       const state = status(data, projectId);
-      if (state.loading && !loadedOnly) throw new Error('Wait for search tabs to finish loading, or close stuck tabs.');
-      if (loadedOnly && state.loading && !state.tabs.some(tab => tab.slow)) throw new Error('Search tabs are still loading. Please wait.');
-      const records = data.tabs.filter(record => record.projectId === projectId && !record.acceptedPartial && !record.noResults && (!loadedOnly || (record.status !== 'loading' && !record.unloaded)));
+      if (tabId === undefined && state.loading && !loadedOnly) throw new Error('Wait for search tabs to finish loading, or close stuck tabs.');
+      if (tabId === undefined && loadedOnly && state.loading && !state.tabs.some(tab => tab.slow)) throw new Error('Search tabs are still loading. Please wait.');
+      const records = data.tabs.filter(record => record.projectId === projectId && !record.acceptedPartial && !record.noResults && (tabId === undefined ? !loadedOnly || (record.status !== 'loading' && !record.unloaded) : record.tabId === tabId && collectable(record)));
       if (!records.length) throw new Error('No loaded project search tabs to collect.');
       const run = { id: crypto.randomUUID(), projectId, stopped: false };
       data.batch = { id: run.id, projectId, workerToken, running: true, total: records.length, processed: 0, saved: 0, closed: 0, skipped: 0, leftOpen: 0 };
@@ -325,12 +339,15 @@ export function createProjectSearchTabs({ ext, serialize, assertProject, collect
       return status(data, projectId);
     });
   }
+  async function activate(tabId) {
+    const tab = await ext.tabs.update(tabId, { active: true });
+    if (Number.isInteger(tab.windowId) && ext.windows?.update) await ext.windows.update(tab.windowId, { focused: true });
+  }
   async function focus(projectId, tabId) {
     return serialize(async () => {
       await assertProject(projectId); const data = await read();
       if (!data.tabs.some(item => item.projectId === projectId && item.tabId === tabId)) throw new Error('This tab is no longer tracked.');
-      const tab = await ext.tabs.update(tabId, { active: true });
-      if (Number.isInteger(tab.windowId) && ext.windows?.update) await ext.windows.update(tab.windowId, { focused: true });
+      await activate(tabId);
       return { tabId };
     });
   }

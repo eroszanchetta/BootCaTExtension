@@ -6,7 +6,7 @@
 export function hasCompletedDownload(entry) {
   return (
     !!entry?.doc &&
-    ['downloaded', 'captured'].includes(entry.record.outcome) &&
+    ['downloaded', 'captured', 'manual'].includes(entry.record.outcome) &&
     (Number(entry.doc.editRevision || 0) > 0 || !entry.record.processingIncomplete)
   );
 }

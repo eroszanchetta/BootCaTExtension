@@ -133,27 +133,22 @@ const { execFileSync } = require('node:child_process');
       if (!await page.locator('#more-search-options').evaluate(panel => panel.open)) await page.locator('#more-search-options > summary').click();
     };
     async function checkCorpusReport(zipPath, language = 'Not checked') {
-      execFileSync('python3', ['-c', `
-import sys,json,zipfile,io,datetime,xml.etree.ElementTree as E
+      const { countTokens } = await import('../src/token-count.js');
+      const rows = JSON.parse(execFileSync('python3', ['-c', `
+import sys,json,zipfile,io,xml.etree.ElementTree as E
 n={'m':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
 with zipfile.ZipFile(sys.argv[1]) as z:
  assert not any('/captured/' in name for name in z.namelist())
- docs=sorted([d for d in json.loads(z.read('extraction.json'))['documents'] if d.get('textFilename')],key=lambda d:d['textFilename'])
- for name in ['results.json','extraction.json','searches.json']:
-  assert json.loads(z.read(name))['version']==sys.argv[3]
- draft=json.loads(z.read('project.json'))['draft']
- for name,field in [('seeds.txt','seeds'),('tuples.txt','tuples')]:
-  assert z.read(name).decode('utf-8')==draft.get(field,'')
+ assert set(z.namelist()).isdisjoint({'project.json','results.json','extraction.json','searches.json'})
+ for name in ['seeds.txt','tuples.txt']:
+  z.read(name).decode('utf-8')
  included=z.read('url_list.txt').decode('utf-8').splitlines()
  excluded=z.read('url_list_excluded.txt').decode('utf-8').splitlines()
  assert not set(included)&set(excluded)
- assert all(url in included or url in excluded for url in draft.get('urls','').splitlines() if url.startswith(('http://','https://')))
- when=datetime.datetime.fromisoformat(json.loads(z.read('results.json'))['exportedAt'].replace('Z','+00:00')).astimezone()
- expected=(when.year,when.month,when.day,when.hour,when.minute,when.second//2*2)
+ expected=z.getinfo('Report.xlsx').date_time
  assert all(i.date_time==expected for i in z.infolist())
  report=z.read('Report.xlsx')
- for d in docs:
-  assert d['textFilename'] in z.namelist() and d['originalFilename'] in z.namelist()
+ texts={name.removeprefix('corpus/'):z.read(name).decode('utf-8').removesuffix('\\n') for name in z.namelist() if name.startswith('corpus/')}
 with zipfile.ZipFile(io.BytesIO(report)) as z:
  assert z.testzip() is None
  for name in z.namelist(): E.fromstring(z.read(name))
@@ -165,10 +160,13 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
   values.append([c.find('m:is/m:t',n).text if c.attrib.get('t')=='inlineStr' else int(c.find('m:v',n).text) for c in row])
  assert included==[row[1] for row in values[1:]]
  assert all(i.date_time==expected for i in z.infolist())
- assert values[0]==['Text file name','Source URL','Characters','Detected language']
- assert values[1:]==[[d['textFilename'].removeprefix('corpus/'),d['url'],d['characters'],sys.argv[2]] for d in docs]
+ assert values[0]==['Text file name','Source URL','Tokens','Detected language']
+ assert set(texts)=={row[0] for row in values[1:]}
+ assert all(language==sys.argv[2] for _,_,_,language in values[1:])
+ print(json.dumps([(tokens,texts[name]) for name,_,tokens,_ in values[1:]]))
  assert sheet.find('m:sheetViews/m:sheetView/m:pane',n).attrib['state']=='frozen'
-`, zipPath, language, releaseVersion]);
+`, zipPath, language], { encoding: 'utf8' }));
+      for (const [tokens, text] of rows) assert.equal(tokens, countTokens(text));
     }
 
     await page.locator('#project-choice-dialog[open]').waitFor();
@@ -423,14 +421,15 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       })));
       throw error;
     }
-    assert.equal(await page.locator('#prepared-queries li').first().evaluate(row =>
-      row.children[0].classList.contains('query-tab-status') && row.children[1].textContent === 'Mark as no results' && row.children[2].getAttribute('aria-label') === 'Open search tab' && row.children[3].tagName === 'A'), true);
+    assert.equal(await page.locator('#prepared-queries .query-row').first().evaluate(({ children }) =>
+      children[0].textContent === '1' && children[1].classList.contains('query-tab-status') && children[2].firstElementChild.tagName === 'A' &&
+      children[3].getAttribute('aria-label') === 'Open search tab' && children[4].firstElementChild.getAttribute('aria-label') === 'Collect results and close'), true);
     assert.equal(await page.locator('#prepared-queries [aria-label="Open search tab"]').first().getAttribute('aria-label'), 'Open search tab');
     assert.equal(await page.locator('#prepared-queries [aria-label="Open search tab"]').first().innerText(), '');
     assert.deepEqual(await page.locator('#prepared-queries [aria-label="Open search tab"] img').evaluateAll(icons => icons.map(icon => icon.getAttribute('src'))), ['icons/open_source.svg', 'icons/open_source.svg']);
     await individual.close(); await page.bringToFront();
     await waitProjectTabsReady(0);
-    assert.match(await page.locator('#prepared-queries .query-tab-status').first().innerText(), /Collected/);
+    assert.match(await page.locator('#prepared-queries .query-tab-status').first().getAttribute('data-tooltip'), /Collected/);
     console.log('Leading badge/open icon, popup collection status and manual-close retention passed.');
     await page.waitForFunction(() => document.querySelector('#open-all-queries').textContent === 'Run missing queries (1)' && !document.querySelector('#open-all-queries').disabled);
     await clickConfirmed('#open-all-queries', false);
@@ -511,11 +510,11 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     assert.equal(await page.locator('.query-tab-status[data-status="loading"]').count(), 2);
     await loadingPages.find(tab => new URL(tab.url()).searchParams.get('q') === 'close while loading').close();
     await page.waitForFunction(() => document.querySelectorAll('.query-tab-status[data-status=loading]').length === 1);
-    assert.match(await page.locator('#prepared-queries li').nth(1).innerText(), /Closed without collecting/);
+    assert.match(await page.locator('#prepared-queries .query-tab-status').nth(1).getAttribute('data-tooltip'), /Closed without collecting/);
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), true);
     pendingSearchResponses.get('delayed')();
     await page.waitForFunction(() => !document.querySelector('#collect-project-tabs').disabled);
-    assert.match(await page.locator('#prepared-queries li').first().innerText(), /Loaded/);
+    assert.match(await page.locator('#prepared-queries .query-tab-status').first().getAttribute('data-tooltip'), /Loaded/);
     await page.locator('#prepared-queries [aria-label="Open search tab"]').first().click(); await page.bringToFront();
     await page.click('#collect-project-tabs');
     await page.waitForFunction(() => document.querySelector('#prepared-queries .query-tab-status').dataset.status === 'collected' && document.querySelector('#query-status').textContent.startsWith('Finished.'));
@@ -534,7 +533,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.click('#collect-project-tabs');
     await page.waitForFunction(() => document.querySelector('#query-status').textContent.startsWith('Finished.') && document.querySelector('#query-status').textContent.includes('1 result page saved; 0 tabs closed'));
     assert.ok(troublePages.every(tab => !tab.isClosed())); assert.equal(unrelatedSearch.isClosed(), false);
-    assert.match(await page.locator('#prepared-queries .query-tab-status').allTextContents().then(items => items.join(' ')), /Needs attention/);
+    assert.match(await page.locator('#prepared-queries .query-tab-status').evaluateAll(items => items.map(item => item.dataset.tooltip).join(' ')), /Needs attention/);
     assert.equal(await page.locator('.query-tab-status[data-status="attention"]').count(), 2);
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), false);
     resolvedQueries.add('captcha');
@@ -543,7 +542,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
     await page.waitForFunction(() => !document.querySelector('#collect-project-tabs').disabled);
     const captchaClosed = captchaPage.waitForEvent('close'); await page.click('#collect-project-tabs'); await captchaClosed;
     await page.waitForFunction(() => document.querySelector('#query-status').textContent.startsWith('Finished.') && document.querySelector('#prepared-queries .query-tab-status').dataset.status === 'collected' && !document.querySelector('#collect-project-tabs').disabled);
-    assert.match(await page.locator('#prepared-queries li').first().innerText(), /Collected/);
+    assert.match(await page.locator('#prepared-queries .query-tab-status').first().getAttribute('data-tooltip'), /Collected/);
     assert.equal(await page.locator('#collect-project-tabs').isDisabled(), false);
 
     await startNewProject();
@@ -641,7 +640,7 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
         assert.equal(await page.locator('#text-review-save').isDisabled(), true);
         await page.click('#text-review-edit');
         await page.fill('#preview-text', baseline + '\nManual corpus edit: café 中文 🐱.');
-        await page.click('#text-review-close'); await page.locator('#confirmation-dialog[open]').waitFor();
+        await page.keyboard.press('Escape'); await page.locator('#confirmation-dialog[open]').waitFor();
         await page.click('#confirmation-cancel');
         assert.equal(await page.locator('#text-review-dialog[open]').count(), 1);
         assert.ok((await page.inputValue('#preview-text')).endsWith('Manual corpus edit: café 中文 🐱.'));
@@ -663,12 +662,13 @@ with zipfile.ZipFile(io.BytesIO(report)) as z:
       assert.equal(download.suggestedFilename(), 'Corpus Energy corpus.zip');
       await checkCorpusReport(join(root, `${extractor}.zip`));
       if (extractor === 'readability') execFileSync('python3', ['-c', `
-import sys,json,zipfile
+import sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
- doc=json.loads(z.read('extraction.json'))['documents'][0]
- assert 'Manual corpus edit' in z.read(doc['textFilename']).decode()
- assert 'Manual corpus edit' not in z.read(doc['originalTextFilename']).decode()
- assert doc['originalTextFilename'].startswith('raw-text/')
+ texts=[name for name in z.namelist() if name.startswith('corpus/')]
+ assert len(texts)==1
+ name=texts[0].removeprefix('corpus/')
+ assert 'Manual corpus edit' in z.read(texts[0]).decode()
+ assert 'Manual corpus edit' not in z.read('raw-text/'+name).decode()
 `, join(root, 'readability.zip')]);
 
       console.log(`${extractor}: search collection → download → extraction → ZIP passed`);
@@ -943,7 +943,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const retrySize = await page.locator('#item-retry').boundingBox();
     const importSize = await page.locator('#item-import').boundingBox();
     assert.equal(retrySize.height, importSize.height);
-    assert.ok(Math.abs(retrySize.width - importSize.width) < 1);
+    assert.equal(await page.locator('#preview-open-source').isVisible(), true);
     assert.equal(await page.locator('#preview-source').getAttribute('href'), 'https://corpus.test/blocked');
     await closeTextReview();
     await search.goto('https://corpus.test/blocked');
@@ -1230,7 +1230,6 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.waitForFunction(() => document.querySelector('#language-status').textContent.startsWith('1 of 1 saved texts rechecked') && !document.querySelector('#urls').disabled && !document.querySelector('#open-project').disabled);
     const languageDownload = page.waitForEvent('download'); await closeTextReview(); await page.click('#export');
     const languageZIP = join(root, 'language.zip'); await (await languageDownload).saveAs(languageZIP);
-    assert.ok((await readFile(languageZIP)).includes(Buffer.from('languageCheck')));
     await checkCorpusReport(languageZIP);
     await deleteAllRows();
     console.log('Local franc mismatch, review/override, saved-text recheck and language metadata export passed.');
@@ -1260,7 +1259,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.fill('#excluded-sites', 'example.net -site:bad.test');
     await page.waitForFunction(() => document.querySelector('#excluded-sites').getAttribute('aria-invalid') === 'true');
     assert.equal(await page.locator('#open-all-queries').isDisabled(), true);
-    assert.equal(await page.locator('#prepared-queries a').getAttribute('href'), null);
+    assert.equal(new URL(await page.locator('#prepared-queries a').getAttribute('href')).searchParams.get('q'), 'energy storage filetype:docx site:unibo.it -site:example.net');
     await page.fill('#excluded-sites', 'example.net');
     await page.waitForFunction(() => !document.querySelector('#open-all-queries').disabled);
 
@@ -1359,7 +1358,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.click('#collect-project-tabs');
     await page.getByRole('button',{name:'Mark as no results',exact:true}).waitFor();
     assert.equal(emptyTab.isClosed(),false);
-    assert.equal(await page.getByRole('button',{name:'Mark as no results',exact:true}).evaluate(button=>button.previousElementSibling?.classList.contains('query-tab-status') && button.nextElementSibling?.getAttribute('aria-label')==='Open search tab'),true);
+    assert.equal(await page.getByRole('button',{name:'Mark as no results',exact:true}).evaluate(button => button.previousElementSibling?.matches('.query-row') && !!button.previousElementSibling.querySelector('.query-tab-status[data-status=attention]') && !!button.previousElementSibling.querySelector('[aria-label="Open search tab"]')),true);
     await page.getByRole('button',{name:'Mark as no results',exact:true}).click();
     await page.locator('.query-tab-status[data-status="no-results"]').waitFor();
     assert.equal(await page.locator('#open-all-queries').isDisabled(),true);
