@@ -1,6 +1,7 @@
 import { manualActions } from './manual-intervention.js';
 import { createTrashIcon } from './trash-icon.js';
 import { parseURLs } from './core.js';
+import { storedTokenCount } from './token-count.js';
 import { corpusItemStatus, corpusStatuses, filterCorpusItems } from './corpus-items.js';
 
 export function initURLListUI({
@@ -142,6 +143,7 @@ export function initURLListUI({
       visible.map((item) => [
         item.url,
         item.doc?.extraction.title,
+        item.doc?.extraction.tokens,
         manualActions(item),
         corpusItemStatus(item, isProcessing(item.url)),
         canRemove(item.url),
@@ -233,6 +235,14 @@ export function initURLListUI({
       });
       const actions = root.createElement('div');
       actions.className = 'url-item-actions';
+      const extraction = item.doc?.extraction;
+      const tokens = extraction?.status === 'ok' ? storedTokenCount(extraction) : null;
+      if (tokens !== null) {
+        const count = root.createElement('span');
+        count.className = 'hint corpus-item-token-count';
+        count.textContent = `${tokens.toLocaleString()} ${tokens === 1 ? 'token' : 'tokens'}`;
+        actions.append(count);
+      }
       actions.append(source, remove);
       contents.append(badge, identity, actions);
       row.append(contents);

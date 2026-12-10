@@ -15,15 +15,15 @@ Result positions describe extraction order on the page, not absolute rankings ac
 
 A URL found by several engines or queries appears once in Corpus Builder. Saved search snapshots retain the separate source occurrences. Recollecting the same engine and page URL replaces its snapshot. The editable URL list has no fixed count limit and warns above the configured threshold.
 
-Corpus export includes `searches.json` with the original collections and provenance. **Save Project** backs up those records together with the rest of the project.
+**Save Project** backs up the original search collections and their provenance together with the rest of the project.
 
 The download ZIP contains:
 
 - `pages/`: original successful response bodies, with numbered, safe filenames.
 - `corpus/`: usable extracted texts, one UTF-8 `.txt` file per document. There are no source headers or metadata injected into the text.
-- `results.json`: download outcomes, final response URLs, content types and errors.
-- `extraction.json`: extraction status, extractor/version, input encoding, title, language if reported, character count, warnings and assessment metadata. Metadata contains no duplicate full text.
-- `searches.json`: all currently saved search collections at export time, including any results you subsequently excluded from the download list. Match source URLs to `results.json` when analysing provenance.
+- `raw-text/` and `raw-pdf/`: original extracted text and raw PDF text where available.
+- `Report.xlsx`: corpus metadata and language detection details.
+- `url_list.txt`, `url_list_excluded.txt`, `seeds.txt`, and `tuples.txt`: the included and excluded URLs, seeds, and tuples.
 
 Original Blobs, extracted-text Blobs, item metadata, deletion state, URL drafts and progress persist in IndexedDB. Reopening restores the project; the existing Resume build button retries unfinished URLs and skips completed pages. A document commit atomically saves original, text, metadata and progress. Search collections remain in extension-local storage. Export before clearing browser data/uninstalling; only pre-upgrade RAM-only batches need to be exported before updating.
 

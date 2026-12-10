@@ -10,7 +10,7 @@ import { readPortableZIP } from '../src/portable-zip.js';
 async function projectFixture() {
   const project = { id: 'source', name: 'Corpus 中文 à', language: 'none', nameConfirmed: true };
   await store.resetStoredProject(project.id, {}, project);
-  await store.saveDraft(project.id, { seeds: 'one\ntwo', tuples: 'one two', preparedQueries: ['one two'], urls: 'https://example.test/\nhttps://failed.test/' });
+  await store.saveDraft(project.id, { seeds: 'one\ntwo', tuples: 'one two', preparedQueries: ['one two'], queriesEdited: true, urls: 'https://example.test/\nhttps://failed.test/' });
   const url = 'https://example.test/', filename = 'pages/000001.html';
   await store.saveDocument(project.id, { url, filename, outcome: 'downloaded' }, { url, filename, textFilename: 'corpus/000001.txt', extraction: { status: 'ok', warnings: [], characters: 8, included: false, text: 'original', rawText: 'raw PDF' } }, new Blob(['<p>original source</p>'], { type: 'text/html' }));
   await store.saveEditedText(project.id, url, { filename, revision: 0 }, 'edited text', { status: 'ok', warnings: [], characters: 11, included: false });
@@ -43,7 +43,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
       assert.equal(await (await store.readRawText(restored.project.id, 'https://example.test/')).text(), 'raw PDF');
       const loaded = await store.loadWorkspace(restored.project.id);
       assert.equal(loaded.entries.length, 2); assert.equal(loaded.entries.find(e => e.doc)?.doc.extraction.included, undefined);
-      assert.equal(loaded.draft.preparedQueries[0], 'one two'); assert.equal(loaded.searches.collections[0].results[0].title, 'Title');
+      assert.equal(loaded.draft.preparedQueries[0], 'one two'); assert.equal(loaded.draft.queriesEdited, true); assert.equal(loaded.searches.collections[0].results[0].title, 'Title');
       const imported = await store.snapshotStoredProject(restored.project);
       assert.equal(imported.stores.pages[0].html, '<p>pending original</p>');
       assert.equal(imported.stores.files.length, snapshot.stores.files.length);

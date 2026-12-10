@@ -21,6 +21,7 @@
 
 These are version-specific records, not statements of current browser-store publication status.
 
+- 2.4: [release notes](RELEASE-NOTES-2.4.md).
 - 2.3: [release notes](RELEASE-NOTES-2.3.md), [release checklist](RELEASE-CHECKLIST-2.3.md) and [original UX plan](PLAN-2.21.md).
 - [Completed maintenance plan](MAINTENANCE-PLAN.md) and [tested baseline and limitations](MAINTENANCE-BASELINE.md).
 - 2.2: [plan](PLAN-2.2.md), [release notes](RELEASE-NOTES-2.2.md), [release checklist](RELEASE-CHECKLIST-2.2.md), [DuckDuckGo investigation](DUCKDUCKGO-2.2.md) and [resolution-feedback notes](RESOLUTION-FEEDBACK-2.2.md).

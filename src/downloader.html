@@ -19,6 +19,7 @@
         <a href="#search-section" class="menu-item"><img src="icons/search.svg" alt="" width="24" height="24" /><span>Search</span></a>
         <a href="#review-section" class="menu-item"><img src="icons/build_corpus.svg" alt="" width="24" height="24" /><span>Corpus Builder</span></a>
         <a href="https://docs.sslmit.unibo.it/doku.php?id=bootcat:start" target="_blank" rel="noopener noreferrer" class="menu-item"><img src="icons/help.svg" alt="" width="24" height="24" /><span>Help</span></a>
+        <button id="open-tutorial" class="menu-item" type="button" aria-controls="corpus-tutorial" aria-expanded="false" disabled><img src="icons/tutorial.svg" alt="" width="24" height="24"><span>Tutorial</span></button>
         <button id="open-settings" class="menu-item" type="button"><img src="icons/settings.svg" alt="" width="24" height="24" /><span>Settings</span></button>
       </nav>
     </div>
@@ -39,6 +40,18 @@
     </div>
   </aside></div>
   <main>
+    <aside id="corpus-tutorial" class="corpus-tutorial" aria-labelledby="tutorial-heading" hidden>
+      <div aria-live="polite" aria-atomic="true">
+        <h3 id="tutorial-heading" tabindex="-1"></h3>
+        <p><span id="tutorial-instructions"></span> <img id="tutorial-instruction-icon" alt="" width="20" height="20" hidden></p>
+      </div>
+      <div class="actions">
+        <button id="tutorial-back" type="button" class="secondary">Back</button>
+        <button id="tutorial-resume" type="button" class="secondary" hidden>Return to current step</button>
+        <button id="tutorial-continue" type="button" class="secondary" hidden>Continue with collected URLs</button>
+        <button id="tutorial-exit" type="button" class="secondary">Exit tutorial</button>
+      </div>
+    </aside>
     <section id="project-section" aria-labelledby="project-heading" tabindex="-1">
       <details class="workspace-panel" open><summary><h2 id="project-heading">Project</h2></summary><div class="panel-content">
       <label for="project-name">Project name</label>
@@ -49,7 +62,7 @@
       <div class="language-settings"><label for="project-language">Project language</label><select id="project-language" disabled></select>
       <button id="recheck-language" type="button" class="secondary project-button" disabled><img src="icons/recheck_language.svg" alt="" width="21" height="21">Recheck saved texts</button></div>
       <p id="language-status" class="hint" role="status" aria-live="polite">Language detection is optional</p>
-      <div class="project-export"><span id="export-focus-area"><button id="export" class="project-button" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></svg><span id="export-label">Export Corpus</span></button></span>
+      <div id="project-export-actions" class="project-export"><span id="export-focus-area"><button id="export" class="project-button" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></svg><span id="export-label">Export Corpus</span></button></span>
       <p id="export-status" class="hint" role="status" aria-live="polite">Export all corpus data as a ZIP file to your computer.</p>
 </div>
       <p id="project-status" class="hint" role="status" aria-live="polite">Loading project…</p>
@@ -57,7 +70,7 @@
     </section>
     <section id="seeds-section" tabindex="-1" aria-labelledby="seeds-heading" tabindex="-1">
       <details class="workspace-panel"><summary><h2 id="seeds-heading">Seeds &amp; Tuples</h2><span id="seeds-counter" class="section-counter">0 seeds</span><span id="tuples-counter" class="section-counter">0 tuples</span></summary><div class="panel-content">
-      <label for="seeds">Seeds, one per line</label>
+      <label id="seeds-label" for="seeds">Seeds, one per line</label>
       <textarea id="seeds" spellcheck="false" disabled placeholder="Enter seeds here, one per line, or leave blank to use your own tuples."></textarea>
       <p id="seed-status" role="status" aria-live="polite"></p>
       <div class="tuple-settings">
@@ -99,9 +112,10 @@
       <p id="query-summary" role="status" aria-live="polite">No search queries prepared yet.</p>
       <ol id="prepared-queries" class="query-list"></ol>
       <div id="query-pagination" class="actions" hidden><button id="previous-queries" type="button" class="secondary">Previous</button><span id="query-page"></span><button id="next-queries" type="button" class="secondary">Next</button></div>
-      <div class="actions">
+      <div class="actions query-actions">
         <button id="open-all-queries" class="action-with-icon" type="button" disabled><img src="icons/run_all_queries.svg" alt="" width="18" height="18"><span id="open-all-queries-label">Run all queries</span></button>
         <button id="collect-project-tabs" class="action-with-icon" type="button" disabled><img src="icons/collect_results.svg" alt="" width="18" height="18"><span id="collect-project-tabs-label">Collect results and close search tabs</span></button>
+        <button id="edit-queries" class="action-with-icon secondary corpus-icon-control" data-tooltip="Edit queries" type="button"><img src="icons/edit.svg" alt="" width="18" height="18">Edit queries</button>
         <button id="stop-query-tabs" type="button" class="secondary" hidden>Stop opening tabs</button>
         <button id="collect-loaded-tabs" type="button" class="secondary" hidden disabled>Collect results and close loaded tabs</button>
         <button id="stop-project-tabs" type="button" class="secondary" hidden>Stop collecting</button>
@@ -112,7 +126,7 @@
     </section>
     <section id="review-section" aria-labelledby="results-heading" tabindex="-1">
       <details class="workspace-panel"><summary><h2 id="results-heading">Corpus Builder</h2><span id="build-counter" class="section-counter">0 items</span></summary><div class="panel-content">
-      <div class="actions build-actions"><button id="start" disabled><img id="download-play-icon" src="icons/resume.svg" alt="" width="16" height="16"><span id="download-start-label">Build Corpus</span></button><button id="stop" class="secondary" disabled><img id="download-pause-icon" src="icons/pause.svg" alt="" width="16" height="16"><span id="download-stop-label">Pause build</span></button><button id="edit-urls" type="button" class="secondary" disabled><img src="icons/edit.svg" alt="" width="18" height="18">Edit URLs</button></div>
+      <div id="build-actions" class="actions build-actions"><button id="start" disabled><img id="download-play-icon" src="icons/resume.svg" alt="" width="16" height="16"><span id="download-start-label">Build Corpus</span></button><button id="stop" class="secondary" disabled><img id="download-pause-icon" src="icons/pause.svg" alt="" width="16" height="16"><span id="download-stop-label">Pause build</span></button><button id="edit-urls" type="button" class="secondary" disabled><img src="icons/edit.svg" alt="" width="18" height="18">Edit URLs</button></div>
       <p id="download-readiness" class="hint" role="status" aria-live="polite"></p>
       <p id="download-activity" class="hint" role="status"></p>
       <p id="status" role="status" aria-live="polite"></p>
@@ -124,7 +138,7 @@
       <input id="import-document-picker" type="file" aria-label="Choose a downloaded file for the selected item" hidden>
       <div id="document-import-feedback" class="recovery-feedback" hidden><p id="document-import-status" role="status" aria-live="polite"></p><button id="show-imported-document" type="button" class="secondary" hidden>Show document</button></div>
       <input id="urls" type="hidden" disabled>
-      <div class="corpus-item-filters">
+      <div id="corpus-item-filters" class="corpus-item-filters">
         <label>Filter by URL <input id="corpus-url-filter" type="search"></label>
         <label>Status <select id="corpus-status-filter">
           <option value="">All statuses</option><option value="attention">Needs attention</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="failed">Download failed</option><option value="extraction">Text unavailable</option><option value="review">Needs review</option><option value="ready">Ready</option><option value="deleted">Deleted</option>
@@ -150,19 +164,38 @@
       <label for="url-editor-input">One HTTP or HTTPS URL per line</label>
       <textarea id="url-editor-input" spellcheck="false" aria-describedby="url-editor-errors" placeholder="https://example.com/"></textarea>
       <p id="url-editor-errors" role="status" aria-live="polite"></p>
-      <div class="actions"><button id="cancel-url-edit" type="button" class="action-with-icon secondary"><img src="icons/cancel.svg" alt="" width="18" height="18">Cancel</button><button id="save-url-edit" type="submit" class="action-with-icon"><img src="icons/save.svg" alt="" width="18" height="18">Save URLs</button></div>
+      <div class="actions"><button id="cancel-url-edit" type="button" class="action-with-icon secondary corpus-icon-control" aria-label="Cancel" data-tooltip="Cancel"><img src="icons/cancel.svg" alt="" width="18" height="18"></button><button id="save-url-edit" type="submit" class="action-with-icon corpus-icon-control" aria-label="Save URLs" data-tooltip="Save URLs"><img src="icons/save.svg" alt="" width="18" height="18"></button></div>
+    </form>
+  </dialog>
+  <dialog id="query-editor" aria-labelledby="query-editor-title">
+    <h2 id="query-editor-title">Edit queries</h2>
+    <form id="query-editor-form">
+      <label for="query-editor-input">One search query per line</label>
+      <p id="query-editor-hint" class="hint">Edit any search terms or operators. Each line will be used as entered.</p>
+      <textarea id="query-editor-input" wrap="off" aria-describedby="query-editor-hint" spellcheck="false" autofocus></textarea>
+      <div class="actions"><button id="cancel-query-edit" type="button" class="action-with-icon secondary corpus-icon-control" aria-label="Cancel" data-tooltip="Cancel"><img src="icons/cancel.svg" alt="" width="18" height="18"></button><button type="submit" class="action-with-icon corpus-icon-control" aria-label="Save queries" data-tooltip="Save queries"><img src="icons/save.svg" alt="" width="18" height="18"></button></div>
     </form>
   </dialog>
   <dialog id="text-review-dialog" aria-labelledby="preview-title" aria-describedby="preview-meta">
-    <div class="text-review-header"><h2 id="preview-title">Corpus item</h2><button id="text-review-close" type="button" class="action-with-icon secondary" aria-label="Close text review" title="Close text review"><img src="icons/cancel.svg" alt="" width="20" height="20"></button></div>
+    <div class="text-review-header"><h2 id="preview-title">Corpus item</h2></div>
     <a id="preview-source" class="hint" target="_blank" rel="noopener noreferrer"></a>
     <strong id="preview-assessment-status"></strong>
     <p id="preview-meta"></p>
-    <div class="actions"><button id="confirm-preview-language" type="button" class="action-with-icon secondary" hidden><img src="icons/recheck_language.svg" alt="" width="18" height="18">Confirm corpus language</button></div>
-    <div class="actions item-recovery-actions"><button id="item-retry" type="button" class="action-with-icon secondary" hidden><img src="icons/resume.svg" alt="" width="18" height="18">Retry download</button><button id="item-import" type="button" class="action-with-icon secondary import-document-button" hidden><img src="icons/project_open.svg" alt="" width="18" height="18">Import downloaded file</button></div>
+    <div class="actions item-recovery-actions">
+      <a id="preview-open-source" class="corpus-source-button action-with-icon" target="_blank" rel="noopener noreferrer" hidden><img src="icons/open_source.svg" alt="" width="18" height="18">Open source</a>
+      <button id="item-retry" type="button" class="action-with-icon secondary" hidden><img src="icons/resume.svg" alt="" width="18" height="18">Retry download</button>
+      <button id="item-import" type="button" class="action-with-icon secondary import-document-button" hidden><img src="icons/project_open.svg" alt="" width="18" height="18">Import downloaded file</button>
+      <button id="text-review-edit" type="button" class="action-with-icon secondary" aria-label="Edit text" disabled hidden><img src="icons/edit.svg" alt="" width="18" height="18"><span id="text-review-edit-label">Edit text</span></button>
+      <button id="confirm-preview-language" type="button" class="action-with-icon secondary" hidden><img src="icons/confirm_language.svg" alt="" width="18" height="18">Confirm corpus language</button>
+    </div>
     <label class="sr-only" for="preview-text">Corpus text</label>
     <textarea id="preview-text" readonly spellcheck="false" aria-describedby="text-review-status"></textarea>
-    <div class="text-review-footer"><p id="text-review-status" class="hint" role="status" aria-live="polite"></p><div class="actions"><button id="preview-delete" type="button" class="corpus-icon-control delete-button" hidden><img src="icons/restore_item.svg" alt="" width="20" height="20"></button><button id="text-review-edit" type="button" class="corpus-icon-control secondary" aria-label="Edit" data-tooltip="Edit" disabled><img id="text-review-edit-icon" src="icons/edit.svg" alt="" width="20" height="20"><img id="text-review-cancel-icon" src="icons/cancel.svg" alt="" width="20" height="20"></button><button id="text-review-save" type="button" class="corpus-icon-control secondary" aria-label="Save" data-tooltip="Save" disabled><img src="icons/save.svg" alt="" width="20" height="20"></button></div></div>
+    <div class="text-review-footer"><p id="text-review-status" class="hint" role="status" aria-live="polite"></p><div class="actions">
+      <button id="preview-delete" type="button" class="corpus-icon-control delete-button" hidden><img src="icons/restore_item.svg" alt="" width="20" height="20"></button>
+      <button id="text-review-close" type="button" class="corpus-icon-control secondary" aria-label="Close preview" data-tooltip="Close preview"><img src="icons/cancel.svg" alt="" width="20" height="20"></button>
+      <button id="text-review-cancel-edit" type="button" class="corpus-icon-control secondary" aria-label="Cancel" data-tooltip="Cancel" hidden><img src="icons/cancel.svg" alt="" width="20" height="20"></button>
+      <button id="text-review-save" type="button" class="corpus-icon-control" aria-label="Save" data-tooltip="Save" disabled hidden><img src="icons/save.svg" alt="" width="20" height="20"></button>
+    </div></div>
   </dialog>
   <dialog id="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-description">
     <div class="settings-heading"><h2 id="settings-title">Settings</h2><button id="settings-close" type="button" class="action-with-icon secondary settings-close" aria-label="Close Settings without saving" title="Close without saving"><img src="icons/cancel.svg" alt="" width="20" height="20"></button></div>

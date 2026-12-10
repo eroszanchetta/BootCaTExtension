@@ -11,7 +11,7 @@ const exportedAt = '2026-11-29T12:34:56.000Z';
 function fixture(overrides = {}) {
   const project = { id: 'export', name: 'Corpus: fiore/中文?', language: 'none' };
   const e = (filename, included) => ({ filename, textFilename: filename.replace(/^pages\//, 'corpus/').replace(/\.html$/, '.txt'),
-    extraction: { status: 'ok', included, characters: 12, warnings: [], extractor: 'fixture' } });
+    extraction: { status: 'ok', included, characters: 12, tokens: 2, warnings: [], extractor: 'fixture' } });
   const entries = [
     { url: 'https://example.test/z', record: { filename: 'pages/captured/2.html' }, fileNames: ['pages/captured/2.html'], doc: { ...e('pages/captured/2.html', true), rawTextFilename: 'raw-pdf/captured/2.txt' } },
     { url: 'https://example.test/a', record: { filename: 'pages/2.html' }, fileNames: ['pages/2.html'], doc: e('pages/2.html', false) },
@@ -52,13 +52,12 @@ test('a consumer can read all usable corpus texts without knowing storage keys o
   assert.deepEqual(f.calls, [['text', 'https://example.test/z'], ['text', 'https://example.test/a']]);
 });
 
-test('ZIP exporter retains collision-safe paths, originals, text newlines, provenance and report data', async () => {
+test('ZIP exporter retains collision-safe paths, originals, text newlines and report data', async () => {
   const f = fixture(), files = await readPortableZIP(await exportCorpus(f.view));
   assert.deepEqual([...files.keys()], [
     'Report.xlsx', 'url_list.txt', 'url_list_excluded.txt', 'seeds.txt', 'tuples.txt',
     'pages/2-2.html', 'corpus/2-2.txt', 'raw-text/2-2.txt', 'raw-pdf/2.txt',
-    'pages/2.html', 'corpus/2.txt', 'raw-text/2.txt', 'pages/fail.bin', 'pages/previous.html',
-    'project.json', 'results.json', 'extraction.json', 'searches.json'
+    'pages/2.html', 'corpus/2.txt', 'raw-text/2.txt', 'pages/fail.bin', 'pages/previous.html'
   ]);
   assert.deepEqual(new Uint8Array(await files.get('pages/2-2.html').arrayBuffer()), new Uint8Array(await f.originals.get('pages/captured/2.html').arrayBuffer()));
   assert.equal(await files.get('corpus/2-2.txt').text(), 'Caffè 中文 😀\n');
@@ -67,9 +66,6 @@ test('ZIP exporter retains collision-safe paths, originals, text newlines, prove
   assert.equal(await files.get('url_list.txt').text(), 'https://example.test/z\nhttps://example.test/a\n');
   assert.equal(await files.get('url_list_excluded.txt').text(), 'https://example.test/fail\nhttps://example.test/error\nhttps://example.test/pending\n');
   assert.equal(await files.get('seeds.txt').text(), 'fiore\n花');
-  const results = JSON.parse(await files.get('results.json').text());
-  assert.equal(results.exportedAt, exportedAt); assert.equal(results.results[0].filename, 'pages/2-2.html');
-  assert.equal(results.results[3].previousAttempt.filename, 'pages/previous.html');
   assert.equal(f.calls.some(([method, url]) => method === 'text' && url === 'https://example.test/a'), true);
   const baselineReport = await makeMetadataWorkbook(f.workspace.entries, { timestamp: new Date(exportedAt) });
   assert.deepEqual(await files.get('Report.xlsx').arrayBuffer(), await baselineReport.arrayBuffer());

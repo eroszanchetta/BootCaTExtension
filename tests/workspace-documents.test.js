@@ -6,6 +6,7 @@ import { extractDownloadedDocument } from '../src/binary-extraction.js';
 import { pdfFixture } from './browser-tests.fixtures.js';
 import { workspace } from './helpers/workspace.js';
 import { loadWorkspace } from '../src/project-store.js';
+import { readPortableZIP } from '../src/portable-zip.js';
 
 test('persistent workspace awaits PDF extraction and exports original bytes plus corpus metadata', async () => {
   globalThis.indexedDB = new IDBFactory();
@@ -21,7 +22,9 @@ test('persistent workspace awaits PDF extraction and exports original bytes plus
   assert.equal(saved.entries[0].doc.extraction.text, undefined);
   assert.equal(app.get('preview-text').value, '');
   await app.click('export');
-  const zipText = new TextDecoder().decode(await app.archive().arrayBuffer());
-  assert.ok(zipText.includes('%PDF-1.4')); assert.ok(zipText.includes('Renewable energy corpus.'));
-  assert.ok(zipText.includes('project.json')); assert.ok(zipText.includes('pdfjs'));
+  const files = await readPortableZIP(app.archive());
+  const doc = saved.entries[0].doc;
+  assert.deepEqual(new Uint8Array(await files.get(doc.filename).arrayBuffer()), bytes);
+  assert.match(await files.get(doc.textFilename).text(), /Renewable energy corpus\./);
+  assert.ok(files.has('Report.xlsx'));
 });

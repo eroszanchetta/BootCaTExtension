@@ -68,7 +68,7 @@ test('2.21 baseline: combined issues and recovered edits survive reopening and p
   } finally { delete globalThis.indexedDB; }
 });
 
-test('2.21 corpus export: exact paths, all usable texts, retained sources and report structure', async () => {
+test('Corpus ZIP export: exact paths, all usable texts, retained sources and report structure', async () => {
   globalThis.indexedDB = new IDBFactory();
   try {
     await seedProject();
@@ -77,10 +77,10 @@ test('2.21 corpus export: exact paths, all usable texts, retained sources and re
     assert.equal(app.downloads(), 1);
     const files = await readPortableZIP(app.archive());
     assert.deepEqual([...files.keys()].sort(), [
-      'Report.xlsx', 'corpus/1-zeta.txt', 'corpus/2-alpha.txt', 'corpus/3-beta.txt', 'extraction.json',
+      'Report.xlsx', 'corpus/1-zeta.txt', 'corpus/2-alpha.txt', 'corpus/3-beta.txt',
       'pages/1-zeta.html', 'pages/2-alpha.html', 'pages/3-beta.html', 'pages/4-gamma.html',
-      'project.json', 'raw-pdf/1-zeta.txt', 'raw-text/1-zeta.txt', 'raw-text/2-alpha.txt', 'raw-text/3-beta.txt',
-      'results.json', 'searches.json', 'seeds.txt', 'tuples.txt', 'url_list.txt', 'url_list_excluded.txt'
+      'raw-pdf/1-zeta.txt', 'raw-text/1-zeta.txt', 'raw-text/2-alpha.txt', 'raw-text/3-beta.txt',
+      'seeds.txt', 'tuples.txt', 'url_list.txt', 'url_list_excluded.txt'
     ].sort());
     assert.equal(await files.get('corpus/1-zeta.txt').text(), 'Good corpus text\n');
     assert.equal(await files.get('raw-text/1-zeta.txt').text(), 'Good corpus text');
@@ -90,13 +90,10 @@ test('2.21 corpus export: exact paths, all usable texts, retained sources and re
     assert.equal(await files.get('url_list_excluded.txt').text(), urls.slice(3).join('\n') + '\n');
     assert.equal(await files.get('seeds.txt').text(), 'one\ntwo');
     assert.equal(await files.get('tuples.txt').text(), 'one two');
-    const extraction = JSON.parse(await files.get('extraction.json').text()).documents;
-    assert.deepEqual(extraction.map(doc => doc.textFilename), ['corpus/1-zeta.txt', 'corpus/2-alpha.txt', 'corpus/3-beta.txt', null]);
-    assert.ok(extraction.every(doc => !Object.hasOwn(doc, 'text') && !Object.hasOwn(doc, 'rawText')));
     const report = await readPortableZIP(files.get('Report.xlsx'));
     assert.match(await report.get('xl/workbook.xml').text(), /name="Corpus metadata".*name="Language detection"/);
     const corpusSheet = await report.get('xl/worksheets/sheet1.xml').text();
-    for (const column of ['Text file name', 'Source URL', 'Characters', 'Detected language']) assert.ok(corpusSheet.includes(column));
+    for (const column of ['Text file name', 'Source URL', 'Tokens', 'Detected language']) assert.ok(corpusSheet.includes(column));
     assert.match(corpusSheet, /ref="A1:D4"/);
     assert.match(await report.get('xl/worksheets/sheet2.xml').text(), /ref="A1:AB6"/);
   } finally { delete globalThis.indexedDB; }

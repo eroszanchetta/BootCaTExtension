@@ -307,7 +307,7 @@ export async function workspace(projectId, options = {}) {
   });
   const itemRows = () => get('url-items').children;
   const itemParts = (row) => row.children[0].children;
-  const itemURL = (row) => itemParts(row)[2].children[0].href;
+  const itemURL = (row) => itemParts(row)[2].children.at(-2).href;
   const itemStatus = (row) => itemParts(row)[0].dataset.status;
   const itemRow = (url, status) =>
     itemRows().find(
@@ -331,7 +331,7 @@ export async function workspace(projectId, options = {}) {
     itemRow,
     openItem,
     filterStatus,
-    removeItem: (row) => itemParts(row)[2].children[1].handlers.click(),
+    removeItem: (row) => itemParts(row)[2].children.at(-1).handlers.click(),
     fetched,
     reset: () => reset(),
     setConfirm: (value) => {

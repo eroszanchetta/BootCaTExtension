@@ -6,9 +6,9 @@
 /** @typedef {'ok' | 'failed' | 'unsupported'} ExtractionStatus */
 /** @typedef {{outcome: string, detected?: string, target?: string, uncertain?: boolean, manualLanguage?: string, confirmedLanguage?: string}} LanguageCheck */
 /** @typedef {{outcome: 'pass'|'short'|'long', minimumCharacters: number|null, maximumCharacters: number|null}} LengthCheck */
-/** @typedef {{status: ExtractionStatus, characters: number, warnings: string[], text?: string, rawText?: string, title?: string, extractor?: string|null, extractorVersion?: string|null, languageCheck?: LanguageCheck, lengthCheck?: LengthCheck, [field: string]: unknown}} ExtractionResult */
+/** @typedef {{status: ExtractionStatus, characters: number, tokens?: number, warnings: string[], text?: string, rawText?: string, title?: string, extractor?: string|null, extractorVersion?: string|null, languageCheck?: LanguageCheck, lengthCheck?: LengthCheck, [field: string]: unknown}} ExtractionResult */
 /** @typedef {{url: string, filename: string, textFilename: string, originalTextFilename?: string, rawTextFilename?: string, extraction: ExtractionResult, editRevision?: number, captureId?: string, [field: string]: unknown}} CorpusDocument */
-/** @typedef {{url: string, outcome: 'downloaded'|'captured'|'error'|'cancelled', finalURL?: string, filename?: string, previousAttempt?: DownloadRecord, processingIncomplete?: boolean, [field: string]: unknown}} DownloadRecord */
+/** @typedef {{url: string, outcome: 'downloaded'|'captured'|'manual'|'error'|'cancelled', finalURL?: string, filename?: string, previousAttempt?: DownloadRecord, processingIncomplete?: boolean, [field: string]: unknown}} DownloadRecord */
 /** @typedef {{url: string, listPosition?: number, deleted?: boolean, record: DownloadRecord, doc: CorpusDocument|null, fileNames: string[]}} DocumentEntry */
 /** @typedef {{url: string, listPosition: number, record: {url: string, outcome: 'pending'}, doc: null, fileNames: [], originalBytes: 0}} PendingCorpusItem */
 /** @typedef {(DocumentEntry & {listPosition: number, originalBytes: number}) | PendingCorpusItem} CorpusItem */

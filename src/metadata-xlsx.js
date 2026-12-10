@@ -27,7 +27,7 @@ export async function makeReportWorkbook({ corpusRows: rows, languageRows }, { s
   if (rows.length > 1048575) throw new Error('Excel supports at most 1,048,575 document rows per worksheet. Export a smaller selection.');
   const sheet = [], links = [], relationships = [];
   const stringCell = (ref, text, style = 0) => `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${textXML(text)}</t></is></c>`;
-  sheet.push('<row r="1" ht="24" customHeight="1">' + ['Text file name', 'Source URL', 'Characters', 'Detected language'].map((label, i) => stringCell('ABCD'[i] + '1', label, 1)).join('') + '</row>');
+  sheet.push('<row r="1" ht="24" customHeight="1">' + ['Text file name', 'Source URL', 'Tokens', 'Detected language'].map((label, i) => stringCell('ABCD'[i] + '1', label, 1)).join('') + '</row>');
   for (let index = 0; index < rows.length; index++) {
     if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
     const row = rows[index], number = index + 2; let hyperlink = false, target = '';
@@ -37,7 +37,7 @@ export async function makeReportWorkbook({ corpusRows: rows, languageRows }, { s
       if (hyperlink) target = url.href;
     } catch { /* Preserve unrecognised sources as literal text. */ }
     sheet.push(`<row r="${number}">` + stringCell(`A${number}`, row.filename) + stringCell(`B${number}`, row.url, hyperlink ? 2 : 0)
-      + (row.characters === null ? `<c r="C${number}" s="3"/>` : `<c r="C${number}" s="3"><v>${row.characters}</v></c>`)
+      + (row.tokens === null ? `<c r="C${number}" s="3"/>` : `<c r="C${number}" s="3"><v>${row.tokens}</v></c>`)
       + stringCell(`D${number}`, row.language) + '</row>');
     if (hyperlink) {
       const id = `rId${relationships.length + 1}`;

@@ -53,6 +53,7 @@ export function validateProjectSnapshot(snapshot, version = PROJECT_VERSION) {
   if (draft.preparedQueryBases !== null && (!Array.isArray(draft.preparedQueryBases) || !draft.preparedQueryBases.every(string))) fail('invalid query bases.');
   if (draft.preparedFilters !== null && (!object(draft.preparedFilters) || !string(draft.preparedFilters.fileType) || !string(draft.preparedFilters.site) || !Array.isArray(draft.preparedFilters.excludedSites) || !draft.preparedFilters.excludedSites.every(string))) fail('invalid query filters.');
   if (draft.preparedFilters) normalizeSearchFilters(draft.preparedFilters);
+  if (draft.queriesEdited !== undefined && typeof draft.queriesEdited !== 'boolean') fail('invalid query edit state.');
   for (const key of ['processed', 'total', 'nextFileIndex', 'storedBytes']) if (!integer(batch[key])) fail('invalid progress metadata.');
   if (!string(batch.state) || !string(batch.lastStatus)) fail('invalid progress state.');
   const collections = meta.get('searches').collections;
@@ -69,7 +70,10 @@ export function validateProjectSnapshot(snapshot, version = PROJECT_VERSION) {
     if (!object(entry.record) || entry.record.url !== entry.url || !string(entry.record.outcome) || !Array.isArray(entry.fileNames) || !entry.fileNames.every(name => files.has(name)) || !integer(entry.originalBytes)) fail('invalid document record.');
     if (entry.doc !== null) {
       const d = entry.doc, e = d?.extraction;
-      if (!object(d) || d.url !== entry.url || !files.has(d.filename) || !safeArchivePath(d.textFilename) || !texts.has(entry.url) || !object(e) || !string(e.status) || !integer(e.characters) || !Array.isArray(e.warnings) || !e.warnings.every(string)) fail('incomplete document or text.');
+      const hasSource = entry.record.outcome === 'manual'
+        ? d?.filename === d?.textFilename && safeArchivePath(d?.originalTextFilename)
+        : files.has(d?.filename);
+      if (!object(d) || d.url !== entry.url || !hasSource || !safeArchivePath(d.textFilename) || !texts.has(entry.url) || !object(e) || !string(e.status) || !integer(e.characters) || !Array.isArray(e.warnings) || !e.warnings.every(string)) fail('incomplete document or text.');
     }
   }
   if (version === PROJECT_VERSION) {

@@ -8,7 +8,7 @@ import { languageReportRows } from '../src/language-report.js';
 const entry = (name, check, extra = {}) => ({ url: 'https://example.org/caffè?q=1&other=2',
   record: { filename: `pages/${name}.html`, source: 'browser-tab' }, fileNames: [`pages/${name}.html`],
   doc: { filename: `pages/${name}.html`, textFilename: `corpus/${name}.txt`,
-    extraction: { status: 'ok', included: true, characters: 1234, languageCheck: check, ...extra } } });
+    extraction: { status: 'ok', included: true, characters: 1234, tokens: 234, languageCheck: check, ...extra } } });
 
 test('metadata contains all usable texts, using detected rather than project or manually accepted language', () => {
   const rows = corpusMetadataRows([
@@ -20,7 +20,7 @@ test('metadata contains all usable texts, using detected rather than project or 
   ]);
   assert.deepEqual(rows.map(row => row.filename), ['accepted.txt', 'caffè-中文-😀.txt', 'disabled.txt', 'legacy.txt', 'uncertain.txt', 'unchecked.txt']);
   assert.deepEqual(rows.map(row => row.language), ['English', 'Italian', 'Not checked', 'Not checked', 'Uncertain', 'Not checked']);
-  assert.equal(rows[0].characters, 1234);
+  assert.equal(rows[0].tokens, 234);
 });
 
 test('language worksheet includes excluded documents and per-sample native/franc diagnostics as literal cells', async () => {
@@ -78,8 +78,8 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  assert len(sheet.findall('m:hyperlinks/m:hyperlink',n))==2
  print(json.dumps(values,ensure_ascii=True))
 `], { input: Buffer.from(await workbook.arrayBuffer()), encoding: 'utf8' }));
-  assert.equal(result.A1, 'Text file name'); assert.equal(result.C1, 'Characters');
-  assert.equal(result.A2, '=SUM(1,2)-中文-😀.txt'); assert.equal(result.C2, 1234); assert.equal(result.D2, 'Not checked');
+  assert.equal(result.A1, 'Text file name'); assert.equal(result.C1, 'Tokens');
+  assert.equal(result.A2, '=SUM(1,2)-中文-😀.txt'); assert.equal(result.C2, 234); assert.equal(result.D2, 'Not checked');
   assert.equal(result.B2, rows[0].url); assert.equal(result.A3, 'literal_x005F_x000A_.txt');
 });
 
